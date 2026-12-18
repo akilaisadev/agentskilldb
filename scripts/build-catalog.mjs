@@ -51,21 +51,22 @@ async function main() {
         slug: s.slug,
         name: s.name,
         description:
-          s.description.length > 180
-            ? `${s.description.slice(0, 177)}...`
+          s.description.length > 140
+            ? `${s.description.slice(0, 137)}...`
             : s.description,
-        tagline: s.tagline,
+        tagline:
+          s.tagline.length > 110
+            ? `${s.tagline.slice(0, 107)}...`
+            : s.tagline,
         category: s.category,
         author: s.author,
         sourceRepo: s.sourceRepo,
         verified: s.verified,
         featured: s.featured,
         installs: s.installs,
-        tags: s.tags,
+        tags: s.tags.slice(0, 4),
         qualityScore: s.qualityScore,
         updatedAt: s.updatedAt,
-        markdown: "",
-        auditNotes: [],
       });
     }
   }

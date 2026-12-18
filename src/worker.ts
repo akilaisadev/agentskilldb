@@ -104,10 +104,14 @@ async function loadStaticCatalogIndex(
       new Request(new URL("/catalog/index.json", origin)),
     );
     if (res.ok) {
-      const parsed = (await res.json()) as SkillRecord[];
+      const parsed = (await res.json()) as Array<Partial<SkillRecord> & { slug: string; name: string; installs: number }>;
       if (Array.isArray(parsed) && parsed.length > 0) {
-        cachedCatalogIndex = parsed;
-        return parsed;
+        cachedCatalogIndex = parsed.map((s) => ({
+          ...s,
+          markdown: s.markdown ?? "",
+          auditNotes: s.auditNotes ?? [],
+        })) as SkillRecord[];
+        return cachedCatalogIndex;
       }
     }
   } catch {

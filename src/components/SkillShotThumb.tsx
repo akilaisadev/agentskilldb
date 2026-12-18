@@ -21,6 +21,17 @@ const PALETTE_BY_CATEGORY = {
   "market-research": TONE,
   "social-marketing": TONE,
   engineering: TONE,
+  "ai-agents": TONE,
+  "frontend-ui": TONE,
+  "backend-api": TONE,
+  "devops-cloud": TONE,
+  "data-analytics": TONE,
+  security: TONE,
+  "testing-qa": TONE,
+  mobile: TONE,
+  productivity: TONE,
+  design: TONE,
+  "finance-sales": TONE,
   custom: TONE,
 } as const;
 
@@ -40,14 +51,18 @@ export function SkillShotThumb({ skill }: SkillShotThumbProps) {
         viewBox="0 0 112 144"
         fill="none"
       >
-        {skill.category === "market-research" && (
+        {(skill.category === "market-research" ||
+          skill.category === "data-analytics" ||
+          skill.category === "finance-sales") && (
           <>
             <circle cx="84" cy="64" r="46" stroke={pal.ink} strokeOpacity="0.18" />
             <circle cx="84" cy="64" r="28" stroke={pal.ink} strokeOpacity="0.24" />
             <circle cx="84" cy="64" r="10" fill={pal.secondary} />
           </>
         )}
-        {skill.category === "social-marketing" && (
+        {(skill.category === "social-marketing" ||
+          skill.category === "design" ||
+          skill.category === "productivity") && (
           <>
             <rect x="20" y="76" width="14" height="52" rx="4" fill={pal.surface} />
             <rect x="42" y="54" width="14" height="74" rx="4" fill={pal.surface} />
@@ -55,7 +70,9 @@ export function SkillShotThumb({ skill }: SkillShotThumbProps) {
             <rect x="86" y="62" width="14" height="66" rx="4" fill={pal.surface} />
           </>
         )}
-        {skill.category === "growth-stack" && (
+        {(skill.category === "growth-stack" ||
+          skill.category === "ai-agents" ||
+          skill.category === "security") && (
           <>
             <path
               d="M10 118 C38 118, 48 56, 74 56 C90 56, 98 76, 106 34"
@@ -67,7 +84,13 @@ export function SkillShotThumb({ skill }: SkillShotThumbProps) {
             <circle cx="106" cy="34" r="5" fill={pal.secondary} />
           </>
         )}
-        {(skill.category === "engineering" || skill.category === "custom") && (
+        {(skill.category === "engineering" ||
+          skill.category === "frontend-ui" ||
+          skill.category === "backend-api" ||
+          skill.category === "devops-cloud" ||
+          skill.category === "testing-qa" ||
+          skill.category === "mobile" ||
+          skill.category === "custom") && (
           <>
             <rect
               x="30"

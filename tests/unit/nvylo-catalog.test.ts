@@ -4,25 +4,31 @@ import {
   getNvyloBatchSkills,
   NVYLO_CATALOG_BATCHES,
 } from "@/lib/catalog";
-import { parseSkillMarkdown, SLUG_REGEX } from "@/lib/skill-schema";
+import {
+  parseSkillMarkdown,
+  SKILL_CATEGORIES,
+  SLUG_REGEX,
+} from "@/lib/skill-schema";
 
-describe("nvylo 10,000 skill TypeScript catalog", () => {
-  it("contains 20 batches of 500 strictly NVYLO-named skills with valid SKILL.md", () => {
-    expect(NVYLO_CATALOG_BATCHES.length).toBe(20);
+describe("nvylo 20,000 skill TypeScript catalog", () => {
+  it("contains 40 batches of 500 strictly NVYLO-named skills with valid SKILL.md and categories", () => {
+    expect(NVYLO_CATALOG_BATCHES.length).toBe(40);
     for (const batch of NVYLO_CATALOG_BATCHES) {
       expect(batch.length).toBe(500);
     }
 
     const batchSkills = getNvyloBatchSkills();
-    expect(batchSkills.length).toBe(10000);
+    expect(batchSkills.length).toBe(20000);
 
     const all = getAllCatalogSkills();
-    expect(all.length).toBe(10017);
+    expect(all.length).toBe(20017);
 
     const seenSlugs = new Set<string>();
+    const validCategories = new Set<string>(SKILL_CATEGORIES);
     for (const s of all) {
       expect(seenSlugs.has(s.slug)).toBe(false);
       seenSlugs.add(s.slug);
+      expect(validCategories.has(s.category)).toBe(true);
     }
 
     for (const s of batchSkills) {
@@ -39,5 +45,5 @@ describe("nvylo 10,000 skill TypeScript catalog", () => {
         expect(parsed.data.name).toBe(s.slug);
       }
     }
-  });
+  }, 60000);
 });

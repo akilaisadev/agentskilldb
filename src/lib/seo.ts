@@ -14,6 +14,17 @@ const CATEGORY_LABELS: Record<SkillCategory, string> = {
   "market-research": "Market Research",
   "social-marketing": "Social Media Marketing",
   engineering: "NVYLO Engineering",
+  "ai-agents": "AI & Agent Orchestration",
+  "frontend-ui": "Frontend & UI",
+  "backend-api": "Backend & APIs",
+  "devops-cloud": "DevOps & Cloud",
+  "data-analytics": "Data & Analytics",
+  security: "Security & AppSec",
+  "testing-qa": "Testing & QA",
+  mobile: "Mobile Engineering",
+  productivity: "Docs & Workflow",
+  design: "Design & Media",
+  "finance-sales": "Finance & Sales",
   custom: "Community Skills",
 };
 

@@ -2,10 +2,21 @@ import yaml from "js-yaml";
 import { z } from "zod";
 
 export const SKILL_CATEGORIES = [
+  "growth-stack",
   "market-research",
   "social-marketing",
-  "growth-stack",
   "engineering",
+  "ai-agents",
+  "frontend-ui",
+  "backend-api",
+  "devops-cloud",
+  "data-analytics",
+  "security",
+  "testing-qa",
+  "mobile",
+  "productivity",
+  "design",
+  "finance-sales",
   "custom",
 ] as const;
 
