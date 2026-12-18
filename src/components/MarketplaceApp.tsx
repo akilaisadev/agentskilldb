@@ -431,7 +431,7 @@ export function MarketplaceApp({ initialSkills }: MarketplaceAppProps) {
                   {accountMenuOpen && (
                     <div
                       role="menu"
-                      className="absolute right-0 mt-2 w-64 rounded-2xl border border-[#E4E4E7] bg-white p-3 shadow-xl"
+                      className="absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-[#E4E4E7] bg-white p-3 shadow-xl"
                     >
                       <div className="border-b border-[#E4E4E7] pb-2.5">
                         <p className="truncate text-sm font-bold text-[#111111]">
@@ -896,27 +896,17 @@ export function MarketplaceApp({ initialSkills }: MarketplaceAppProps) {
                     return (
                       <article
                         key={skill.slug}
-                        className="group flex min-w-0 flex-col"
+                        className="flex min-w-0 flex-col"
                       >
                         {/* 4:3 Dribbble Shot Media Frame */}
                         <div
-                          className={`relative aspect-[4/3] w-full min-w-0 overflow-hidden rounded-2xl transition-all duration-200 group-hover:-translate-y-1 group-hover:shadow-[0_22px_45px_-16px_rgba(17,17,17,0.28)] ${
+                          className={`group/shot relative aspect-[4/3] w-full min-w-0 overflow-hidden rounded-2xl transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_22px_45px_-16px_rgba(17,17,17,0.28)] ${
                             isDocked
                               ? "ring-2 ring-[#111111] ring-offset-2"
                               : "ring-1 ring-[#E4E4E7]"
                           }`}
                         >
                           <SkillShotThumb skill={skill} />
-
-                          {/* Subtle Dribbble Hover Title Scrim */}
-                          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/75 via-black/30 to-transparent p-4 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-                            <span className="truncate font-mono text-xs font-medium text-white">
-                              {skill.sourceRepo ?? skill.author}
-                            </span>
-                            <span className="rounded-full bg-[#D8FF00] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#111111]">
-                              {skill.installs.toLocaleString()} installs
-                            </span>
-                          </div>
                         </div>
 
                         {/* Dribbble Compact Creator Row + Bookmark */}

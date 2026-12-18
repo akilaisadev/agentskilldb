@@ -61,55 +61,53 @@ export function SkillShotThumb({ skill }: SkillShotThumbProps) {
       style={{ backgroundColor: pal.bg, color: pal.ink }}
       className="relative flex h-full w-full min-w-0 flex-col justify-between overflow-hidden p-5 select-none"
     >
-      {/* Subtle geometric backdrop */}
+      {/* Contained right-edge decorative motif (never crosses text or badges) */}
       <svg
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full opacity-30"
-        viewBox="0 0 400 300"
+        className="pointer-events-none absolute right-0 top-10 h-36 w-28 opacity-25"
+        viewBox="0 0 112 144"
         fill="none"
       >
         {skill.category === "market-research" && (
           <>
-            <circle cx="315" cy="85" r="78" stroke={pal.ink} strokeOpacity="0.12" />
-            <circle cx="315" cy="85" r="48" stroke={pal.ink} strokeOpacity="0.18" />
-            <circle cx="315" cy="85" r="18" fill={pal.secondary} />
+            <circle cx="84" cy="64" r="46" stroke={pal.ink} strokeOpacity="0.18" />
+            <circle cx="84" cy="64" r="28" stroke={pal.ink} strokeOpacity="0.24" />
+            <circle cx="84" cy="64" r="10" fill={pal.secondary} />
           </>
         )}
         {skill.category === "social-marketing" && (
           <>
-            <rect x="245" y="130" width="22" height="110" rx="6" fill={pal.surface} />
-            <rect x="277" y="95" width="22" height="145" rx="6" fill={pal.surface} />
-            <rect x="309" y="50" width="22" height="190" rx="6" fill={pal.accent} />
-            <rect x="341" y="110" width="22" height="130" rx="6" fill={pal.surface} />
+            <rect x="20" y="76" width="14" height="52" rx="4" fill={pal.surface} />
+            <rect x="42" y="54" width="14" height="74" rx="4" fill={pal.surface} />
+            <rect x="64" y="24" width="14" height="104" rx="4" fill={pal.accent} />
+            <rect x="86" y="62" width="14" height="66" rx="4" fill={pal.surface} />
           </>
         )}
         {skill.category === "growth-stack" && (
           <>
             <path
-              d="M40 230 C130 230, 150 90, 240 90 C300 90, 325 145, 365 70"
+              d="M10 118 C38 118, 48 56, 74 56 C90 56, 98 76, 106 34"
               stroke={pal.accent}
               strokeWidth="3"
               strokeLinecap="round"
             />
-            <circle cx="240" cy="90" r="6" fill={pal.accent} />
-            <circle cx="365" cy="70" r="7" fill={pal.secondary} />
+            <circle cx="74" cy="56" r="5" fill={pal.accent} />
+            <circle cx="106" cy="34" r="5" fill={pal.secondary} />
           </>
         )}
         {(skill.category === "engineering" || skill.category === "custom") && (
           <>
-            <line x1="0" y1="60" x2="400" y2="60" stroke={pal.ink} strokeOpacity="0.08" />
-            <line x1="0" y1="150" x2="400" y2="150" stroke={pal.ink} strokeOpacity="0.08" />
-            <line x1="260" y1="0" x2="260" y2="300" stroke={pal.ink} strokeOpacity="0.08" />
             <rect
-              x="278"
-              y="34"
-              width="90"
-              height="90"
-              rx="18"
+              x="30"
+              y="26"
+              width="66"
+              height="66"
+              rx="14"
               stroke={pal.accent}
-              strokeOpacity="0.45"
+              strokeOpacity="0.4"
               strokeWidth="2"
             />
+            <circle cx="63" cy="59" r="8" fill={pal.secondary} fillOpacity="0.7" />
           </>
         )}
       </svg>
@@ -138,7 +136,7 @@ export function SkillShotThumb({ skill }: SkillShotThumbProps) {
       </div>
 
       {/* Middle Display Artwork */}
-      <div className="relative z-10 my-auto max-w-[85%] pt-3">
+      <div className="relative z-10 my-auto max-w-[74%] pt-2">
         <p className="font-display text-2xl font-bold uppercase leading-[0.95] tracking-tight sm:text-[26px]">
           {skill.name.replace(/-/g, " ")}
         </p>
@@ -150,7 +148,7 @@ export function SkillShotThumb({ skill }: SkillShotThumbProps) {
         </p>
       </div>
 
-      {/* Bottom Mini Artifact Card */}
+      {/* Bottom Artifact Bar (crossfades cleanly on shot hover without overlapping) */}
       <div
         style={{
           backgroundColor: pal.surface,
@@ -160,15 +158,22 @@ export function SkillShotThumb({ skill }: SkillShotThumbProps) {
       >
         <code
           style={{ color: pal.muted }}
-          className="min-w-0 flex-1 truncate font-mono text-[10px]"
+          className="min-w-0 flex-1 truncate font-mono text-[10px] transition-opacity duration-150 group-hover/shot:hidden"
         >
           SKILL.md · {skill.tags.slice(0, 2).join(" / ")}
         </code>
         <span
+          style={{ color: pal.ink }}
+          className="hidden min-w-0 flex-1 truncate font-mono text-[10px] font-medium group-hover/shot:block"
+        >
+          {skill.sourceRepo ?? skill.author}
+        </span>
+
+        <span
           style={{ color: isDark ? pal.accent : "#111111" }}
           className="ml-2 shrink-0 font-mono text-[10px] font-semibold"
         >
-          READY
+          {skill.installs.toLocaleString()}
         </span>
       </div>
     </div>
