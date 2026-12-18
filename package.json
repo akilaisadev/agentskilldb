@@ -1,0 +1,35 @@
+{
+  "name": "skill-marketplace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kinetic Agent Skills Marketplace & One-Tap Installer for Antigravity, Claude Code, Cursor, Codex, and Gemini CLI",
+  "scripts": {
+    "dev": "vite-node server.ts",
+    "build": "vite build",
+    "start": "vite-node server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "framer-motion": "^12.4.7",
+    "js-yaml": "^4.1.0",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.1",
+    "@tailwindcss/postcss": "^4.0.14",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tailwindcss": "^4.0.14",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  }
+}
