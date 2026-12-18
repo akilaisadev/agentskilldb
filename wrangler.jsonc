@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "agentskilldb",
+  "account_id": "f318e3710f3c6592f9d2e120777a7517",
   "main": "src/worker.ts",
   "compatibility_date": "2026-03-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -12,7 +13,7 @@
   "kv_namespaces": [
     {
       "binding": "SKILLS_KV",
-      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+      "id": "5321fd7d91034484a23ba33305413c50"
     }
   ]
 }

@@ -596,6 +596,15 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (pathname === "/favicon.ico" && method === "GET") {
+      const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect width="28" height="28" rx="14" fill="#111111"/><path d="M6 19L12.5 8.5L16.5 14.5L22 7.5" fill="none" stroke="#D8FF00" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="19.5" r="2.2" fill="#FFFFFF"/></svg>`;
+      res.writeHead(200, {
+        "Content-Type": "image/svg+xml; charset=utf-8",
+        "Cache-Control": "public, max-age=86400",
+      });
+      return res.end(icon);
+    }
+
     if (pathname.startsWith("/api/")) {
       return sendJson(res, 404, { error: "API endpoint not found" });
     }
