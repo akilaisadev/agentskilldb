@@ -202,3 +202,79 @@ curl -fsSL "${cleanOrigin}/api/skills/${safeSlug}/raw" -o "$TARGET_DIR/SKILL.md"
 echo "Installed ${safeSlug} -> $TARGET_DIR/SKILL.md"
 `;
 }
+
+export function buildPackInstallScript(
+  slugs: string[],
+  origin: string,
+): string {
+  const safeSlugs = slugs.map((s) => assertSafeSlug(s));
+  const cleanOrigin = origin.replace(/\/+$/, "");
+  const fetchSteps = safeSlugs
+    .map(
+      (s) =>
+        `mkdir -p "$BASE_DIR/${s}"\ncurl -fsSL "${cleanOrigin}/api/skills/${s}/raw" -o "$BASE_DIR/${s}/SKILL.md"\necho "Installed ${s} -> $BASE_DIR/${s}/SKILL.md"`,
+    )
+    .join("\n");
+
+  return `#!/usr/bin/env sh
+set -eu
+
+AGENT="antigravity"
+SCOPE="project"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --agent)
+      AGENT="\${2:-antigravity}"
+      shift 2
+      ;;
+    --scope)
+      SCOPE="\${2:-project}"
+      shift 2
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+
+case "$AGENT" in
+  antigravity)
+    BASE_PROJECT=".agents/skills"
+    BASE_GLOBAL="$HOME/.gemini/config/skills"
+    ;;
+  claude)
+    BASE_PROJECT=".claude/skills"
+    BASE_GLOBAL="$HOME/.claude/skills"
+    ;;
+  cursor)
+    BASE_PROJECT=".cursor/skills"
+    BASE_GLOBAL="$HOME/.cursor/skills"
+    ;;
+  codex)
+    BASE_PROJECT=".codex/skills"
+    BASE_GLOBAL="$HOME/.codex/skills"
+    ;;
+  gemini)
+    BASE_PROJECT=".gemini/skills"
+    BASE_GLOBAL="$HOME/.gemini/skills"
+    ;;
+  universal)
+    BASE_PROJECT=".agents/skills"
+    BASE_GLOBAL="$HOME/.agents/skills"
+    ;;
+  *)
+    echo "Unknown agent: $AGENT" >&2
+    exit 1
+    ;;
+esac
+
+if [ "$SCOPE" = "global" ]; then
+  BASE_DIR="$BASE_GLOBAL"
+else
+  BASE_DIR="$BASE_PROJECT"
+fi
+
+${fetchSteps}
+`;
+}

@@ -186,6 +186,30 @@ export function buildRobotsTxt(siteOrigin: string): string {
   return `User-agent: *\nAllow: /\n\nSitemap: ${cleanOrigin}/sitemap.xml\n`;
 }
 
+export function buildLlmsTxt(
+  skills: SkillRecord[],
+  siteOrigin: string,
+): string {
+  const cleanOrigin = siteOrigin.replace(/\/+$/, "");
+  const lines = [
+    "# AgentSkillDB",
+    "> Curated, security-scanned SKILL.md directory and one-tap installer for Google Antigravity, Claude Code, Cursor, Codex, and Gemini CLI.",
+    "",
+    "## Quick Pack Installers",
+    `- Growth & Social Stack: curl -fsSL "${cleanOrigin}/pack/growth-stack" | sh -s -- --agent antigravity --scope global`,
+    `- Market Research Pack: curl -fsSL "${cleanOrigin}/pack/market-research" | sh -s -- --agent claude --scope global`,
+    `- Social Marketing Pack: curl -fsSL "${cleanOrigin}/pack/social-marketing" | sh -s -- --agent claude --scope global`,
+    "",
+    "## Skills Registry",
+    ...skills.map(
+      (s) =>
+        `- [${s.name}](${cleanOrigin}/skills/${s.slug}): ${s.tagline} (Audit ${s.qualityScore}/100) — Install: \`curl -fsSL "${cleanOrigin}/i/${s.slug}" | sh\``,
+    ),
+    "",
+  ];
+  return lines.join("\n");
+}
+
 export function buildBadgeSvg(slug: string, qualityScore: number): string {
   const safeSlug = escapeHtml(slug.slice(0, 36));
   const scoreText = `${Math.max(0, Math.min(100, Math.round(qualityScore)))}/100`;

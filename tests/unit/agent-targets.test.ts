@@ -3,6 +3,7 @@ import {
   AGENT_TARGETS,
   buildInstallCommand,
   buildInstallScript,
+  buildPackInstallScript,
   getInstallPath,
 } from "@/lib/agent-targets";
 
@@ -53,5 +54,14 @@ describe("agent-targets", () => {
     expect(script).toContain("antigravity)");
     expect(script).toContain("claude)");
     expect(script).toContain("https://skills.local/api/skills/mkt-research/raw");
+  });
+
+  it("generates a multi-skill pack installer script", () => {
+    const pack = buildPackInstallScript(
+      ["mkt-research", "mkt-social-intel"],
+      "https://agentskilldb.com",
+    );
+    expect(pack).toContain("/api/skills/mkt-research/raw");
+    expect(pack).toContain("/api/skills/mkt-social-intel/raw");
   });
 });

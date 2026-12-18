@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SEED_SKILLS } from "@/lib/seed-skills";
 import {
   buildBadgeSvg,
+  buildLlmsTxt,
   buildRobotsTxt,
   buildSitemapXml,
   injectSeoIntoHtml,
@@ -49,6 +50,11 @@ describe("seo helpers", () => {
 
     const robots = buildRobotsTxt("https://agentskilldb.com");
     expect(robots).toContain("Sitemap: https://agentskilldb.com/sitemap.xml");
+
+    const llms = buildLlmsTxt(SEED_SKILLS, "https://agentskilldb.com");
+    expect(llms).toContain("# AgentSkillDB");
+    expect(llms).toContain("/pack/growth-stack");
+    expect(llms).toContain("/i/mkt-research");
   });
 
   it("renders a valid XSS-safe SVG badge for a skill", () => {

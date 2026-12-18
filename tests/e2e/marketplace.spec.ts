@@ -170,6 +170,14 @@ test.describe("SkillForge Full Component & Google Account E2E QA", () => {
     expect(healthRes.status()).toBe(200);
     expect(await healthRes.json()).toEqual({ ok: true, service: "agentskilldb" });
 
+    const llmsRes = await request.get("/llms.txt");
+    expect(llmsRes.status()).toBe(200);
+    expect(await llmsRes.text()).toContain("/pack/growth-stack");
+
+    const packRes = await request.get("/pack/growth-stack");
+    expect(packRes.status()).toBe(200);
+    expect(await packRes.text()).toContain("/api/skills/mkt-research/raw");
+
     // Delete owned skill from gallery
     await page
       .getByRole("button", { name: "Delete viral-launch-auditor" })

@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   AGENT_TARGETS,
   buildInstallScript,
+  buildPackInstallScript,
   type AgentTargetId,
 } from "./src/lib/agent-targets";
 import {
@@ -30,6 +31,7 @@ import {
 } from "./src/lib/skill-schema";
 import {
   buildBadgeSvg,
+  buildLlmsTxt,
   buildRobotsTxt,
   buildSitemapXml,
   injectSeoIntoHtml,
@@ -480,14 +482,26 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, {
         "Content-Type": "text/markdown; charset=utf-8",
         "Content-Disposition": `inline; filename="${skill.slug}-SKILL.md"`,
-        "Cache-Control": "no-store",
+        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
       });
       return res.end(skill.markdown);
     }
 
-    // SEO: robots.txt, sitemap.xml, badge SVGs, and short /i/<slug> installer alias
+    // SEO & Agent Discovery: llms.txt, robots.txt, sitemap.xml, badge SVGs, /i/<slug>, and /pack/<category>
+    if (pathname === "/llms.txt" && method === "GET") {
+      const skills = await listSkills();
+      res.writeHead(200, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+      });
+      return res.end(buildLlmsTxt(skills, url.origin));
+    }
+
     if (pathname === "/robots.txt" && method === "GET") {
-      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      res.writeHead(200, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "public, s-maxage=300",
+      });
       return res.end(buildRobotsTxt(url.origin));
     }
 
@@ -495,7 +509,7 @@ const server = http.createServer(async (req, res) => {
       const skills = await listSkills();
       res.writeHead(200, {
         "Content-Type": "application/xml; charset=utf-8",
-        "Cache-Control": "no-store",
+        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
       });
       return res.end(buildSitemapXml(skills, url.origin));
     }
@@ -506,9 +520,28 @@ const server = http.createServer(async (req, res) => {
       if (!skill) return sendJson(res, 404, { error: "Skill not found" });
       res.writeHead(200, {
         "Content-Type": "image/svg+xml; charset=utf-8",
-        "Cache-Control": "no-store",
+        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
       });
       return res.end(buildBadgeSvg(skill.slug, skill.qualityScore));
+    }
+
+    const packMatch = pathname.match(/^\/pack\/([a-z0-9-]+)$/);
+    if (packMatch && method === "GET") {
+      const cat = packMatch[1] as SkillCategory;
+      if (!(SKILL_CATEGORIES as readonly string[]).includes(cat)) {
+        res.writeHead(404, { "Content-Type": "text/x-shellscript; charset=utf-8" });
+        return res.end("# Pack category not found\nexit 1\n");
+      }
+      const skills = await listSkills({ category: cat });
+      const script = buildPackInstallScript(
+        skills.map((s) => s.slug),
+        url.origin,
+      );
+      res.writeHead(200, {
+        "Content-Type": "text/x-shellscript; charset=utf-8",
+        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+      });
+      return res.end(script);
     }
 
     const installMatch = pathname.match(/^\/(?:api\/install|i)\/([a-z0-9-]+)$/);
