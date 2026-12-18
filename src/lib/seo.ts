@@ -197,17 +197,18 @@ export function buildLlmsTxt(
   siteOrigin: string,
 ): string {
   const cleanOrigin = siteOrigin.replace(/\/+$/, "");
+  const featuredSubset = skills.slice(0, 200);
   const lines = [
     "# AgentSkillDB",
-    "> Curated, security-scanned SKILL.md directory and one-tap installer for Google Antigravity, Claude Code, Cursor, Codex, and Gemini CLI.",
+    `> Curated, security-scanned SKILL.md directory (${skills.length.toLocaleString()} skills) and one-tap installer for Google Antigravity, Claude Code, Cursor, Codex, and Gemini CLI.`,
     "",
     "## Quick Pack Installers",
     `- Growth & Social Stack: curl -fsSL "${cleanOrigin}/pack/growth-stack" | sh -s -- --agent antigravity --scope global`,
     `- Market Research Pack: curl -fsSL "${cleanOrigin}/pack/market-research" | sh -s -- --agent claude --scope global`,
     `- Social Marketing Pack: curl -fsSL "${cleanOrigin}/pack/social-marketing" | sh -s -- --agent claude --scope global`,
     "",
-    "## Skills Registry",
-    ...skills.map(
+    `## Skills Registry (Top ${featuredSubset.length} of ${skills.length.toLocaleString()})`,
+    ...featuredSubset.map(
       (s) =>
         `- [${s.name}](${cleanOrigin}/skills/${s.slug}): ${s.tagline} (Audit ${s.qualityScore}/100) — Install: \`curl -fsSL "${cleanOrigin}/i/${s.slug}" | sh\``,
     ),

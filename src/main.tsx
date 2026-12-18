@@ -1,20 +1,42 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { MarketplaceApp } from "@/components/MarketplaceApp";
+import {
+  MarketplaceApp,
+  type CatalogStatsMeta,
+} from "@/components/MarketplaceApp";
 import { SEED_SKILLS } from "@/lib/seed-skills";
 import type { SkillRecord } from "@/lib/skill-schema";
 import "./index.css";
 
+interface ApiSkillsBootResponse {
+  skills?: SkillRecord[];
+  total?: number;
+  totalCatalog?: number;
+  totalInstalls?: number;
+  totalPages?: number;
+}
+
 function AppBootstrap() {
   const [skills, setSkills] = useState<SkillRecord[]>(SEED_SKILLS);
+  const [statsMeta, setStatsMeta] = useState<CatalogStatsMeta | undefined>(
+    undefined,
+  );
 
   useEffect(() => {
     let active = true;
-    fetch("/api/skills", { cache: "no-store" })
+    fetch("/api/skills?page=1&limit=48", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { skills?: SkillRecord[] } | null) => {
+      .then((data: ApiSkillsBootResponse | null) => {
         if (active && data?.skills && data.skills.length > 0) {
           setSkills(data.skills);
+          setStatsMeta({
+            totalCatalog: data.totalCatalog ?? data.skills.length,
+            totalMatching: data.total ?? data.skills.length,
+            totalInstalls:
+              data.totalInstalls ??
+              data.skills.reduce((sum, s) => sum + s.installs, 0),
+            totalPages: data.totalPages ?? 1,
+          });
         }
       })
       .catch(() => {
@@ -25,7 +47,7 @@ function AppBootstrap() {
     };
   }, []);
 
-  return <MarketplaceApp initialSkills={skills} />;
+  return <MarketplaceApp initialSkills={skills} initialStats={statsMeta} />;
 }
 
 createRoot(document.getElementById("root")!).render(

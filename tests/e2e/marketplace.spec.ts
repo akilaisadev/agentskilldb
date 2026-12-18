@@ -74,7 +74,7 @@ test.describe("SkillForge Full Component & Google Account E2E QA", () => {
     // Switch target to Claude Code and scope to Project on AgentDock
     await page.getByRole("button", { name: "Claude" }).first().click();
     await expect(page.locator("pre").first()).toContainText("--agent claude");
-    await page.getByRole("button", { name: "Project" }).click();
+    await page.getByRole("button", { name: "Project", exact: true }).click();
     await expect(page.locator("pre").first()).toContainText("--scope project");
 
     // Sign in with Google Account (Studio session)

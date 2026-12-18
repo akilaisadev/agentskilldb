@@ -42,8 +42,10 @@ import {
   getSkillBySlug,
   incrementSkillInstalls,
   listSkills,
+  listSkillsPage,
   publishSkill,
 } from "./src/lib/skill-store";
+import { summarizeSkill } from "./src/lib/catalog-query";
 import {
   getUserById,
   toggleBookmark,
@@ -432,13 +434,39 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/api/skills" && method === "GET") {
       const query = url.searchParams.get("q") ?? undefined;
       const rawCategory = url.searchParams.get("category") ?? "all";
-      const category: SkillCategory | "all" =
+      const category: SkillCategory | "all" | "saved" =
         rawCategory === "all" ||
+        rawCategory === "saved" ||
         (SKILL_CATEGORIES as readonly string[]).includes(rawCategory)
-          ? (rawCategory as SkillCategory | "all")
+          ? (rawCategory as SkillCategory | "all" | "saved")
           : "all";
-      const skills = await listSkills({ query, category });
-      return sendJson(res, 200, { skills, count: skills.length });
+      const rawSlugs = url.searchParams.get("slugs");
+      const slugs = rawSlugs
+        ? rawSlugs
+            .split(",")
+            .map((s) => s.trim())
+            .filter((s) => SLUG_REGEX.test(s))
+        : undefined;
+      const pageNum = Number(url.searchParams.get("page") ?? "1") || 1;
+      const limitNum = Number(url.searchParams.get("limit") ?? "48") || 48;
+      const result = await listSkillsPage({
+        query,
+        category,
+        slugs,
+        page: pageNum,
+        limit: limitNum,
+      });
+      return sendJson(res, 200, {
+        ...result,
+        skills: result.skills.map(summarizeSkill),
+      });
+    }
+
+    const singleMatch = pathname.match(/^\/api\/skills\/([a-z0-9-]+)$/);
+    if (singleMatch && method === "GET") {
+      const skill = await getSkillBySlug(singleMatch[1]);
+      if (!skill) return sendJson(res, 404, { error: "Skill not found" });
+      return sendJson(res, 200, { skill });
     }
 
     if (pathname === "/api/skills" && method === "POST") {
@@ -534,7 +562,7 @@ const server = http.createServer(async (req, res) => {
       }
       const skills = await listSkills({ category: cat });
       const script = buildPackInstallScript(
-        skills.map((s) => s.slug),
+        skills.slice(0, 50).map((s) => s.slug),
         url.origin,
       );
       res.writeHead(200, {

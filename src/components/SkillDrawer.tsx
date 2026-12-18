@@ -39,6 +39,7 @@ export function SkillDrawer({
 }: SkillDrawerProps) {
   const [copiedType, setCopiedType] = useState<"sh" | "raw" | "badge" | null>(null);
   const [installing, setInstalling] = useState(false);
+  const [fetchedMarkdown, setFetchedMarkdown] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<{
     type: "ok" | "err";
     text: string;
@@ -47,7 +48,20 @@ export function SkillDrawer({
   useEffect(() => {
     setStatusMsg(null);
     setCopiedType(null);
-  }, [skill?.slug]);
+    setFetchedMarkdown(null);
+    if (!skill || skill.markdown.trim().length > 0) return;
+
+    let active = true;
+    fetch(`/api/skills/${skill.slug}/raw`)
+      .then((res) => (res.ok ? res.text() : ""))
+      .then((text) => {
+        if (active && text) setFetchedMarkdown(text);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [skill?.slug, skill?.markdown]);
 
   useEffect(() => {
     if (!skill) return;
@@ -331,7 +345,7 @@ export function SkillDrawer({
                   </span>
                 </div>
                 <pre className="max-h-[420px] overflow-auto rounded-2xl border border-[#E4E4E7] bg-[#F5F5F7] p-4 font-mono text-xs leading-relaxed text-[#111111]">
-                  {skill.markdown}
+                  {skill.markdown || fetchedMarkdown || "Loading SKILL.md specification..."}
                 </pre>
               </div>
             </div>

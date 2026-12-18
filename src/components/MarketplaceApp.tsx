@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AnimatePresence,
   MotionConfig,
@@ -38,8 +38,16 @@ import { PublishModal } from "./PublishModal";
 import { SkillDrawer } from "./SkillDrawer";
 import { SkillShotThumb } from "./SkillShotThumb";
 
+export interface CatalogStatsMeta {
+  totalCatalog: number;
+  totalMatching: number;
+  totalInstalls: number;
+  totalPages: number;
+}
+
 interface MarketplaceAppProps {
   initialSkills: SkillRecord[];
+  initialStats?: CatalogStatsMeta;
 }
 
 type FilterTabId = SkillCategory | "all" | "saved";
@@ -102,13 +110,30 @@ function QualityRing({ score }: { score: number }) {
   );
 }
 
-export function MarketplaceApp({ initialSkills }: MarketplaceAppProps) {
+const PAGE_SIZE = 48;
+
+export function MarketplaceApp({
+  initialSkills,
+  initialStats,
+}: MarketplaceAppProps) {
   const [skills, setSkills] = useState<SkillRecord[]>(initialSkills);
   const [selectedAgent, setSelectedAgent] =
     useState<AgentTargetId>("antigravity");
   const [scope, setScope] = useState<InstallScope>("global");
   const [category, setCategory] = useState<FilterTabId>("all");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(initialStats?.totalPages ?? 1);
+  const [totalMatching, setTotalMatching] = useState(
+    initialStats?.totalMatching ?? initialSkills.length,
+  );
+  const [totalCatalog, setTotalCatalog] = useState(
+    initialStats?.totalCatalog ?? initialSkills.length,
+  );
+  const [totalInstallsGlobal, setTotalInstallsGlobal] = useState(
+    initialStats?.totalInstalls ??
+      initialSkills.reduce((sum, item) => sum + item.installs, 0),
+  );
   const [dockSlug, setDockSlug] = useState<string>(
     initialSkills[0]?.slug ?? "mkt-research",
   );
@@ -133,15 +158,36 @@ export function MarketplaceApp({ initialSkills }: MarketplaceAppProps) {
   });
 
   useEffect(() => {
+    if (query === "" && category === "all" && page === 1 && initialStats) {
+      setSkills(initialSkills);
+      setTotalPages(initialStats.totalPages);
+      setTotalMatching(initialStats.totalMatching);
+      setTotalCatalog(initialStats.totalCatalog);
+      setTotalInstallsGlobal(initialStats.totalInstalls);
+    }
+  }, [initialSkills, initialStats, query, category, page]);
+
+  useEffect(() => {
     if (typeof window !== "undefined") {
       setOrigin(window.location.origin);
       const path = window.location.pathname;
       const skillMatch = path.match(/^\/skills\/([a-z0-9-]+)\/?$/);
       if (skillMatch) {
-        const found = initialSkills.find((s) => s.slug === skillMatch[1]);
+        const targetSlug = skillMatch[1];
+        const found = initialSkills.find((s) => s.slug === targetSlug);
         if (found) {
           setDockSlug(found.slug);
           setInspectedSkill(found);
+        } else {
+          fetch(`/api/skills/${targetSlug}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data: { skill?: SkillRecord } | null) => {
+              if (data?.skill) {
+                setDockSlug(data.skill.slug);
+                setInspectedSkill(data.skill);
+              }
+            })
+            .catch(() => {});
         }
       }
       const agentMatch = path.match(/^\/for\/([a-z0-9-]+)\/?$/);
@@ -175,61 +221,99 @@ export function MarketplaceApp({ initialSkills }: MarketplaceAppProps) {
       .catch(() => {});
   }, []);
 
-  const refreshSkills = useCallback(async () => {
-    setLoading(true);
-    setFetchError(null);
-    try {
-      const res = await fetch("/api/skills", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { skills: SkillRecord[] };
-      setSkills(data.skills);
-    } catch {
-      setFetchError("Could not refresh the marketplace catalog.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const fetchCatalogPage = useCallback(
+    async (opts?: { q?: string; cat?: FilterTabId; p?: number }) => {
+      const targetQ = opts?.q ?? query;
+      const targetCat = opts?.cat ?? category;
+      const targetPage = opts?.p ?? page;
 
-  const filteredSkills = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const savedSet = new Set(currentUser?.bookmarks ?? []);
-    return skills.filter((item) => {
-      if (category === "saved") {
-        if (!savedSet.has(item.slug)) return false;
-      } else if (category !== "all" && item.category !== category) {
-        return false;
+      if (targetCat === "saved" && (!currentUser || currentUser.bookmarks.length === 0)) {
+        setSkills([]);
+        setTotalMatching(0);
+        setTotalPages(1);
+        return;
       }
-      if (!q) return true;
-      const haystack = [
-        item.name,
-        item.tagline,
-        item.description,
-        item.author,
-        ...item.tags,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(q);
-    });
-  }, [skills, category, query, currentUser?.bookmarks]);
+
+      setLoading(true);
+      setFetchError(null);
+      try {
+        const params = new URLSearchParams({
+          page: String(targetPage),
+          limit: String(PAGE_SIZE),
+          category: targetCat,
+        });
+        if (targetQ.trim()) params.set("q", targetQ.trim());
+        if (targetCat === "saved" && currentUser?.bookmarks.length) {
+          params.set("slugs", currentUser.bookmarks.join(","));
+        }
+        const res = await fetch(`/api/skills?${params.toString()}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as {
+          skills: SkillRecord[];
+          total?: number;
+          totalCatalog?: number;
+          totalInstalls?: number;
+          totalPages?: number;
+        };
+        setSkills(data.skills);
+        setTotalMatching(data.total ?? data.skills.length);
+        if (typeof data.totalCatalog === "number") {
+          setTotalCatalog(data.totalCatalog);
+        }
+        if (typeof data.totalInstalls === "number") {
+          setTotalInstallsGlobal(data.totalInstalls);
+        }
+        setTotalPages(data.totalPages ?? 1);
+      } catch {
+        setFetchError("Could not refresh the marketplace catalog.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [query, category, page, currentUser],
+  );
+
+  const refreshSkills = useCallback(() => {
+    void fetchCatalogPage();
+  }, [fetchCatalogPage]);
+
+  const didQueryMount = useRef(false);
+
+  useEffect(() => {
+    if (!didQueryMount.current) {
+      didQueryMount.current = true;
+      return;
+    }
+    const timer = setTimeout(() => {
+      void fetchCatalogPage();
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [query, category, page, fetchCatalogPage]);
+
+  const filteredSkills = skills;
 
   const dockSkill = useMemo(
-    () => skills.find((s) => s.slug === dockSlug) ?? skills[0],
-    [skills, dockSlug],
+    () =>
+      skills.find((s) => s.slug === dockSlug) ??
+      initialSkills.find((s) => s.slug === dockSlug) ??
+      skills[0] ??
+      initialSkills[0],
+    [skills, initialSkills, dockSlug],
   );
 
   const pipelineSkills = useMemo(
     () =>
-      PIPELINE_SLUGS.map((slug) => skills.find((s) => s.slug === slug)).filter(
-        (s): s is SkillRecord => Boolean(s),
-      ),
-    [skills],
+      PIPELINE_SLUGS.map(
+        (slug) =>
+          skills.find((s) => s.slug === slug) ??
+          initialSkills.find((s) => s.slug === slug),
+      ).filter((s): s is SkillRecord => Boolean(s)),
+    [skills, initialSkills],
   );
 
-  const totalInstalls = useMemo(
-    () => skills.reduce((sum, item) => sum + item.installs, 0),
-    [skills],
-  );
+  const totalInstalls = totalInstallsGlobal;
 
   const handleCopyOneTap = async (slug: string) => {
     const cmd = buildOneTapScriptCommand({
@@ -259,6 +343,10 @@ export function MarketplaceApp({ initialSkills }: MarketplaceAppProps) {
   const handlePublished = (created: SkillRecord) => {
     setSkills((prev) => {
       const exists = prev.some((item) => item.slug === created.slug);
+      if (!exists) {
+        setTotalCatalog((c) => c + 1);
+        setTotalMatching((c) => c + 1);
+      }
       return exists
         ? prev.map((item) => (item.slug === created.slug ? created : item))
         : [created, ...prev];
@@ -266,6 +354,7 @@ export function MarketplaceApp({ initialSkills }: MarketplaceAppProps) {
     setDockSlug(created.slug);
     setCategory("all");
     setQuery("");
+    setPage(1);
   };
 
   const handleToggleBookmark = async (slug: string) => {
@@ -364,6 +453,7 @@ export function MarketplaceApp({ initialSkills }: MarketplaceAppProps) {
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
+                  setPage(1);
                   if (e.target.value.trim()) {
                     document
                       .getElementById("catalog")
@@ -563,7 +653,7 @@ export function MarketplaceApp({ initialSkills }: MarketplaceAppProps) {
                 <div className="grid grid-cols-3 gap-6 border-t border-[#E4E4E7] pt-6">
                   <div>
                     <p className="font-display text-3xl font-extrabold text-[#111111]">
-                      {skills.length}
+                      {totalCatalog.toLocaleString()}
                     </p>
                     <p className="text-xs font-medium text-[#52525B]">
                       Audited Drops
@@ -722,7 +812,10 @@ export function MarketplaceApp({ initialSkills }: MarketplaceAppProps) {
                       type="search"
                       aria-label="Search skills"
                       value={query}
-                      onChange={(e) => setQuery(e.target.value)}
+                      onChange={(e) => {
+                        setQuery(e.target.value);
+                        setPage(1);
+                      }}
                       placeholder="Search market research, tiktok, peach..."
                       className="w-full rounded-full border border-[#E4E4E7] bg-[#F5F5F7] py-2.5 pl-10 pr-4 text-sm text-[#111111] placeholder:text-[#71717A] focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
                     />
@@ -756,7 +849,10 @@ export function MarketplaceApp({ initialSkills }: MarketplaceAppProps) {
                         type="button"
                         role="tab"
                         aria-selected={active}
-                        onClick={() => setCategory(tab.id)}
+                        onClick={() => {
+                          setCategory(tab.id);
+                          setPage(1);
+                        }}
                         className={`relative rounded-full px-4 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] ${
                           active
                             ? "text-white"
@@ -1004,6 +1100,50 @@ export function MarketplaceApp({ initialSkills }: MarketplaceAppProps) {
                       </article>
                     );
                   })}
+                </div>
+              )}
+
+              {/* Catalog Pagination Controls */}
+              {!loading && totalMatching > 0 && (
+                <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-[#E4E4E7] pt-6">
+                  <p className="font-mono text-xs text-[#52525B]">
+                    Showing {(page - 1) * PAGE_SIZE + 1}–
+                    {Math.min(page * PAGE_SIZE, totalMatching)} of{" "}
+                    {totalMatching.toLocaleString()} skills
+                  </p>
+                  {totalPages > 1 && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={page <= 1}
+                        onClick={() => {
+                          setPage((p) => Math.max(1, p - 1));
+                          document
+                            .getElementById("catalog")
+                            ?.scrollIntoView({ behavior: "smooth" });
+                        }}
+                        className="rounded-full border border-[#E4E4E7] bg-[#F5F5F7] px-4 py-2 text-xs font-bold text-[#111111] transition-colors hover:border-[#111111] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+                      >
+                        Previous
+                      </button>
+                      <span className="px-2 font-mono text-xs font-semibold text-[#111111]">
+                        Page {page} / {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={page >= totalPages}
+                        onClick={() => {
+                          setPage((p) => Math.min(totalPages, p + 1));
+                          document
+                            .getElementById("catalog")
+                            ?.scrollIntoView({ behavior: "smooth" });
+                        }}
+                        className="rounded-full bg-[#111111] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#D8FF00] hover:text-[#111111] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

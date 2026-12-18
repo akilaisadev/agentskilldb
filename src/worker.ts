@@ -14,6 +14,7 @@ import {
   verifySignedSessionToken,
 } from "./lib/auth";
 import { SEED_SKILLS } from "./lib/seed-skills";
+import { paginateSkills, summarizeSkill } from "./lib/catalog-query";
 import {
   buildBadgeSvg,
   buildLlmsTxt,
@@ -85,22 +86,145 @@ async function getKvSecret(env: Env): Promise<Buffer> {
   return generated;
 }
 
-async function loadSkills(env: Env): Promise<SkillRecord[]> {
-  const raw = await env.SKILLS_KV.get("skills_v1");
+let cachedCatalogIndex: SkillRecord[] | null = null;
+let cachedSlugMap: Record<string, string> | null = null;
+const cachedBuckets = new Map<string, SkillRecord[]>();
+
+async function loadStaticCatalogIndex(
+  env: Env,
+  origin: string,
+): Promise<SkillRecord[]> {
+  if (cachedCatalogIndex) return cachedCatalogIndex;
+  try {
+    const res = await env.ASSETS.fetch(
+      new Request(new URL("/catalog/index.json", origin)),
+    );
+    if (res.ok) {
+      const parsed = (await res.json()) as SkillRecord[];
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        cachedCatalogIndex = parsed;
+        return parsed;
+      }
+    }
+  } catch {
+    // fallback to SEED_SKILLS if static catalog shard absent
+  }
+  return SEED_SKILLS;
+}
+
+async function loadPublishedSkills(env: Env): Promise<SkillRecord[]> {
+  const raw = await env.SKILLS_KV.get("published_skills_v1");
   if (raw) {
     try {
       const parsed = JSON.parse(raw) as SkillRecord[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) return parsed;
     } catch {
-      // re-seed if corrupted
+      // ignore corrupted entry
     }
   }
-  await env.SKILLS_KV.put("skills_v1", JSON.stringify(SEED_SKILLS));
-  return [...SEED_SKILLS];
+  return [];
 }
 
-async function saveSkills(env: Env, skills: SkillRecord[]): Promise<void> {
-  await env.SKILLS_KV.put("skills_v1", JSON.stringify(skills));
+async function savePublishedSkills(
+  env: Env,
+  skills: SkillRecord[],
+): Promise<void> {
+  await env.SKILLS_KV.put("published_skills_v1", JSON.stringify(skills));
+}
+
+async function loadInstallCounts(env: Env): Promise<Record<string, number>> {
+  const raw = await env.SKILLS_KV.get("install_counts_v1");
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, number>;
+      if (parsed && typeof parsed === "object") return parsed;
+    } catch {
+      // ignore corrupted entry
+    }
+  }
+  return {};
+}
+
+async function incrementWorkerInstall(
+  env: Env,
+  slug: string,
+): Promise<void> {
+  const counts = await loadInstallCounts(env);
+  counts[slug] = (counts[slug] ?? 0) + 1;
+  await env.SKILLS_KV.put("install_counts_v1", JSON.stringify(counts));
+}
+
+async function loadSkills(env: Env, origin: string): Promise<SkillRecord[]> {
+  const [base, published, counts] = await Promise.all([
+    loadStaticCatalogIndex(env, origin),
+    loadPublishedSkills(env),
+    loadInstallCounts(env),
+  ]);
+  const bySlug = new Map<string, SkillRecord>();
+  for (const s of base) {
+    const delta = counts[s.slug] ?? 0;
+    bySlug.set(s.slug, delta > 0 ? { ...s, installs: s.installs + delta } : s);
+  }
+  for (const s of published) {
+    const delta = counts[s.slug] ?? 0;
+    bySlug.set(s.slug, delta > 0 ? { ...s, installs: s.installs + delta } : s);
+  }
+  return Array.from(bySlug.values());
+}
+
+async function loadSkillBySlug(
+  env: Env,
+  slug: string,
+  origin: string,
+): Promise<SkillRecord | null> {
+  if (!SLUG_REGEX.test(slug)) return null;
+  const [published, counts] = await Promise.all([
+    loadPublishedSkills(env),
+    loadInstallCounts(env),
+  ]);
+  const delta = counts[slug] ?? 0;
+  const custom = published.find((s) => s.slug === slug);
+  if (custom) {
+    return delta > 0 ? { ...custom, installs: custom.installs + delta } : custom;
+  }
+
+  try {
+    if (!cachedSlugMap) {
+      const mapRes = await env.ASSETS.fetch(
+        new Request(new URL("/catalog/slug-map.json", origin)),
+      );
+      if (mapRes.ok) {
+        cachedSlugMap = (await mapRes.json()) as Record<string, string>;
+      }
+    }
+    const bucketName = cachedSlugMap?.[slug];
+    if (bucketName) {
+      let bucket = cachedBuckets.get(bucketName);
+      if (!bucket) {
+        const bRes = await env.ASSETS.fetch(
+          new Request(new URL(`/catalog/buckets/${bucketName}`, origin)),
+        );
+        if (bRes.ok) {
+          bucket = (await bRes.json()) as SkillRecord[];
+          if (cachedBuckets.size > 24) {
+            const firstKey = cachedBuckets.keys().next().value;
+            if (firstKey) cachedBuckets.delete(firstKey);
+          }
+          cachedBuckets.set(bucketName, bucket);
+        }
+      }
+      const found = bucket?.find((s) => s.slug === slug);
+      if (found) {
+        return delta > 0 ? { ...found, installs: found.installs + delta } : found;
+      }
+    }
+  } catch {
+    // fallback to seed lookup
+  }
+
+  const seed = SEED_SKILLS.find((s) => s.slug === slug);
+  if (!seed) return null;
+  return delta > 0 ? { ...seed, installs: seed.installs + delta } : seed;
 }
 
 async function loadUsers(env: Env): Promise<UserAccount[]> {
@@ -387,8 +511,8 @@ const workerHandler = {
       const body = await request.json().catch(() => null);
       const parsed = BookmarkSchema.safeParse(body);
       if (!parsed.success) return jsonRes({ error: "Invalid slug" }, 400);
-      const skills = await loadSkills(env);
-      if (!skills.some((s) => s.slug === parsed.data.slug)) {
+      const target = await loadSkillBySlug(env, parsed.data.slug, url.origin);
+      if (!target) {
         return jsonRes({ error: "Skill not found" }, 404);
       }
       const users = await loadUsers(env);
@@ -414,28 +538,42 @@ const workerHandler = {
     }
 
     if (pathname === "/api/skills" && method === "GET") {
-      const q = url.searchParams.get("q")?.trim().toLowerCase() ?? "";
+      const q = url.searchParams.get("q") ?? undefined;
       const rawCat = url.searchParams.get("category") ?? "all";
-      const all = await loadSkills(env);
-      const filtered = all
-        .filter((s) => {
-          if (
-            rawCat !== "all" &&
-            (SKILL_CATEGORIES as readonly string[]).includes(rawCat) &&
-            s.category !== rawCat
-          ) {
-            return false;
-          }
-          if (!q) return true;
-          return [s.name, s.tagline, s.description, s.author, ...s.tags]
-            .join(" ")
-            .toLowerCase()
-            .includes(q);
-        })
-        .sort((a, b) =>
-          a.featured !== b.featured ? (a.featured ? -1 : 1) : b.installs - a.installs,
-        );
-      return jsonRes({ skills: filtered, count: filtered.length });
+      const category: SkillCategory | "all" | "saved" =
+        rawCat === "all" ||
+        rawCat === "saved" ||
+        (SKILL_CATEGORIES as readonly string[]).includes(rawCat)
+          ? (rawCat as SkillCategory | "all" | "saved")
+          : "all";
+      const rawSlugs = url.searchParams.get("slugs");
+      const slugs = rawSlugs
+        ? rawSlugs
+            .split(",")
+            .map((s) => s.trim())
+            .filter((s) => SLUG_REGEX.test(s))
+        : undefined;
+      const pageNum = Number(url.searchParams.get("page") ?? "1") || 1;
+      const limitNum = Number(url.searchParams.get("limit") ?? "48") || 48;
+      const all = await loadSkills(env, url.origin);
+      const result = paginateSkills(all, {
+        query: q,
+        category,
+        slugs,
+        page: pageNum,
+        limit: limitNum,
+      });
+      return jsonRes({
+        ...result,
+        skills: result.skills.map(summarizeSkill),
+      });
+    }
+
+    const singleMatch = pathname.match(/^\/api\/skills\/([a-z0-9-]+)$/);
+    if (singleMatch && method === "GET") {
+      const skill = await loadSkillBySlug(env, singleMatch[1], url.origin);
+      if (!skill) return jsonRes({ error: "Skill not found" }, 404);
+      return jsonRes({ skill });
     }
 
     if (pathname === "/api/skills" && method === "POST") {
@@ -452,15 +590,12 @@ const workerHandler = {
       if (!parsedMd.ok) return jsonRes({ error: parsedMd.error }, 422);
 
       const user = await resolveWorkerUser(request, env);
-      const all = await loadSkills(env);
       const slug = parsedMd.data.name;
-      const idx = all.findIndex((s) => s.slug === slug);
-      if (
-        idx >= 0 &&
-        all[idx].ownerId &&
-        user?.id &&
-        all[idx].ownerId !== user.id
-      ) {
+      const [published, existing] = await Promise.all([
+        loadPublishedSkills(env),
+        loadSkillBySlug(env, slug, url.origin),
+      ]);
+      if (existing?.ownerId && user?.id && existing.ownerId !== user.id) {
         return jsonRes({ error: "Forbidden: another account owns this skill" }, 403);
       }
 
@@ -471,20 +606,21 @@ const workerHandler = {
         tagline: validated.data.tagline,
         category: validated.data.category,
         author: validated.data.author,
-        ownerId: user?.id ?? (idx >= 0 ? all[idx].ownerId : undefined),
+        ownerId: user?.id ?? existing?.ownerId,
         sourceRepo: validated.data.sourceRepo || "community/published",
         verified: parsedMd.data.qualityScore >= 85,
-        featured: idx >= 0 ? all[idx].featured : false,
-        installs: idx >= 0 ? all[idx].installs : 1,
+        featured: existing ? existing.featured : false,
+        installs: existing ? existing.installs : 1,
         tags: Array.from(new Set(validated.data.tags.map((t) => t.toLowerCase()))),
         markdown: validated.data.markdown.trim() + "\n",
         qualityScore: parsedMd.data.qualityScore,
         auditNotes: parsedMd.data.auditNotes,
         updatedAt: new Date().toISOString(),
       };
-      if (idx >= 0) all[idx] = record;
-      else all.unshift(record);
-      await saveSkills(env, all);
+      const pubIdx = published.findIndex((s) => s.slug === slug);
+      if (pubIdx >= 0) published[pubIdx] = record;
+      else published.unshift(record);
+      await savePublishedSkills(env, published);
       return jsonRes({ skill: record }, 201);
     }
 
@@ -492,33 +628,31 @@ const workerHandler = {
     if (delMatch && method === "DELETE") {
       const user = await resolveWorkerUser(request, env);
       if (!user) return jsonRes({ error: "Authentication required" }, 401);
-      const all = await loadSkills(env);
-      const target = all.find((s) => s.slug === delMatch[1]);
+      const published = await loadPublishedSkills(env);
+      const target = published.find((s) => s.slug === delMatch[1]);
       if (!target) return jsonRes({ error: "Skill not found" }, 404);
       if (!target.ownerId || target.ownerId !== user.id) {
         return jsonRes({ error: "Forbidden" }, 403);
       }
-      await saveSkills(
+      await savePublishedSkills(
         env,
-        all.filter((s) => s.slug !== delMatch[1]),
+        published.filter((s) => s.slug !== delMatch[1]),
       );
       return jsonRes({ deleted: true, slug: delMatch[1] });
     }
 
     const rawMatch = pathname.match(/^\/api\/skills\/([a-z0-9-]+)\/raw$/);
     if (rawMatch && method === "GET") {
-      const all = await loadSkills(env);
-      const idx = all.findIndex((s) => s.slug === rawMatch[1]);
-      if (idx < 0) return jsonRes({ error: "Skill not found" }, 404);
+      const skill = await loadSkillBySlug(env, rawMatch[1], url.origin);
+      if (!skill) return jsonRes({ error: "Skill not found" }, 404);
       if (url.searchParams.get("track") === "1") {
-        all[idx] = { ...all[idx], installs: all[idx].installs + 1 };
-        await saveSkills(env, all);
+        await incrementWorkerInstall(env, skill.slug);
       }
-      return new Response(all[idx].markdown, {
+      return new Response(skill.markdown, {
         status: 200,
         headers: {
           "Content-Type": "text/markdown; charset=utf-8",
-          "Content-Disposition": `inline; filename="${all[idx].slug}-SKILL.md"`,
+          "Content-Disposition": `inline; filename="${skill.slug}-SKILL.md"`,
           "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
         },
       });
@@ -526,17 +660,15 @@ const workerHandler = {
 
     const installMatch = pathname.match(/^\/(?:api\/install|i)\/([a-z0-9-]+)$/);
     if (installMatch && method === "GET") {
-      const all = await loadSkills(env);
-      const idx = all.findIndex((s) => s.slug === installMatch[1]);
-      if (idx < 0) {
+      const skill = await loadSkillBySlug(env, installMatch[1], url.origin);
+      if (!skill) {
         return new Response("# Skill not found\nexit 1\n", {
           status: 404,
           headers: { "Content-Type": "text/x-shellscript; charset=utf-8" },
         });
       }
-      all[idx] = { ...all[idx], installs: all[idx].installs + 1 };
-      await saveSkills(env, all);
-      return new Response(buildInstallScript(all[idx].slug, url.origin), {
+      await incrementWorkerInstall(env, skill.slug);
+      return new Response(buildInstallScript(skill.slug, url.origin), {
         status: 200,
         headers: {
           "Content-Type": "text/x-shellscript; charset=utf-8",
@@ -554,8 +686,11 @@ const workerHandler = {
           headers: { "Content-Type": "text/x-shellscript; charset=utf-8" },
         });
       }
-      const all = await loadSkills(env);
-      const slugs = all.filter((s) => s.category === cat).map((s) => s.slug);
+      const all = await loadSkills(env, url.origin);
+      const slugs = all
+        .filter((s) => s.category === cat)
+        .slice(0, 50)
+        .map((s) => s.slug);
       return new Response(buildPackInstallScript(slugs, url.origin), {
         status: 200,
         headers: {
@@ -566,7 +701,7 @@ const workerHandler = {
     }
 
     if (pathname === "/llms.txt" && method === "GET") {
-      const all = await loadSkills(env);
+      const all = await loadSkills(env, url.origin);
       return new Response(buildLlmsTxt(all, url.origin), {
         status: 200,
         headers: {
@@ -587,7 +722,7 @@ const workerHandler = {
     }
 
     if (pathname === "/sitemap.xml" && method === "GET") {
-      const all = await loadSkills(env);
+      const all = await loadSkills(env, url.origin);
       return new Response(buildSitemapXml(all, url.origin), {
         status: 200,
         headers: {
@@ -599,8 +734,7 @@ const workerHandler = {
 
     const badgeMatch = pathname.match(/^\/badge\/([a-z0-9-]+)\.svg$/);
     if (badgeMatch && method === "GET") {
-      const all = await loadSkills(env);
-      const skill = all.find((s) => s.slug === badgeMatch[1]);
+      const skill = await loadSkillBySlug(env, badgeMatch[1], url.origin);
       if (!skill) return jsonRes({ error: "Skill not found" }, 404);
       return new Response(buildBadgeSvg(skill.slug, skill.qualityScore), {
         status: 200,
@@ -626,8 +760,8 @@ const workerHandler = {
       });
     }
 
-    // Serve static assets under /assets/ directly
-    if (pathname.startsWith("/assets/")) {
+    // Serve static assets under /assets/ or /catalog/ directly
+    if (pathname.startsWith("/assets/") || pathname.startsWith("/catalog/")) {
       return env.ASSETS.fetch(request);
     }
 
@@ -636,7 +770,7 @@ const workerHandler = {
       new Request(new URL("/index.html", url.origin)),
     );
     const template = await templateRes.text();
-    const all = await loadSkills(env);
+    const all = await loadSkills(env, url.origin);
     const meta = resolveSeoMeta(pathname, all);
     const html = injectSeoIntoHtml(template, meta, url.origin);
     return new Response(html, {

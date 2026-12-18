@@ -4,9 +4,10 @@
   "private": true,
   "description": "Kinetic Agent Skills Marketplace & One-Tap Installer for Antigravity, Claude Code, Cursor, Codex, and Gemini CLI",
   "scripts": {
-    "dev": "vite-node server.ts",
-    "build": "vite build",
-    "start": "vite-node server.ts",
+    "dev": "vite-node scripts/build-catalog.mjs && vite-node server.ts",
+    "build:catalog": "vite-node scripts/build-catalog.mjs",
+    "build": "vite-node scripts/build-catalog.mjs && vite build",
+    "start": "vite-node scripts/build-catalog.mjs && vite-node server.ts",
     "cf:deploy": "npm run build && wrangler deploy",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

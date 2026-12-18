@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "./lib/catalog";
 
 :root {
   --bg-canvas: #ffffff;

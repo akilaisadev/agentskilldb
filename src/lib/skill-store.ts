@@ -1,5 +1,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { getAllCatalogSkills } from "./catalog";
+import {
+  filterAndSortSkills,
+  paginateSkills,
+  type CatalogPageResult,
+  type CatalogQueryOptions,
+} from "./catalog-query";
 import { SEED_SKILLS } from "./seed-skills";
 import {
   parseSkillMarkdown,
@@ -14,56 +21,94 @@ const DEFAULT_STORE_PATH = path.join(
   "skills.json",
 );
 
-export async function ensureStoreFile(
-  storePath: string = DEFAULT_STORE_PATH,
-): Promise<SkillRecord[]> {
+function getInstallCountsPath(storePath: string): string {
+  return path.join(path.dirname(storePath), "install-counts.json");
+}
+
+let cachedCatalogMap: Map<string, SkillRecord> | null = null;
+let cachedCatalogList: SkillRecord[] | null = null;
+
+function getCatalogBase(): { list: SkillRecord[]; map: Map<string, SkillRecord> } {
+  if (!cachedCatalogList || !cachedCatalogMap) {
+    cachedCatalogList = getAllCatalogSkills();
+    cachedCatalogMap = new Map(cachedCatalogList.map((s) => [s.slug, s]));
+  }
+  return { list: cachedCatalogList, map: cachedCatalogMap };
+}
+
+async function readInstallDeltas(storePath: string): Promise<Record<string, number>> {
+  try {
+    const raw = await fs.readFile(getInstallCountsPath(storePath), "utf8");
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeAtomic(filePath: string, content: string): Promise<void> {
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  const tempPath = `${filePath}.tmp-${process.pid}-${Date.now()}`;
+  await fs.writeFile(tempPath, content, "utf8");
+  await fs.rename(tempPath, filePath);
+}
+
+async function readCustomSkills(storePath: string): Promise<SkillRecord[]> {
   try {
     const raw = await fs.readFile(storePath, "utf8");
     const parsed = JSON.parse(raw) as SkillRecord[];
-    if (Array.isArray(parsed) && parsed.length > 0) {
+    if (Array.isArray(parsed)) {
       return parsed;
     }
   } catch {
-    // Seed initial catalog when file does not exist or is unreadable.
+    // No custom skills persisted yet.
+  }
+  return [];
+}
+
+export async function ensureStoreFile(
+  storePath: string = DEFAULT_STORE_PATH,
+): Promise<SkillRecord[]> {
+  const { list: baseList } = getCatalogBase();
+  const baseSource = storePath === DEFAULT_STORE_PATH ? baseList : SEED_SKILLS;
+
+  const custom = await readCustomSkills(storePath);
+  const deltas = await readInstallDeltas(storePath);
+
+  const bySlug = new Map<string, SkillRecord>();
+  for (const s of baseSource) {
+    const delta = deltas[s.slug] ?? 0;
+    bySlug.set(s.slug, delta > 0 ? { ...s, installs: s.installs + delta } : s);
+  }
+  for (const s of custom) {
+    const delta = deltas[s.slug] ?? 0;
+    bySlug.set(s.slug, delta > 0 ? { ...s, installs: s.installs + delta } : s);
   }
 
-  await fs.mkdir(path.dirname(storePath), { recursive: true });
-  const tempPath = `${storePath}.tmp-${process.pid}-${Date.now()}`;
-  await fs.writeFile(tempPath, JSON.stringify(SEED_SKILLS, null, 2), "utf8");
-  await fs.rename(tempPath, storePath);
-  return [...SEED_SKILLS];
+  return Array.from(bySlug.values());
 }
 
 export async function listSkills(
   options?: {
     query?: string;
-    category?: SkillCategory | "all";
+    category?: SkillCategory | "all" | "saved";
+    slugs?: string[];
     storePath?: string;
   },
 ): Promise<SkillRecord[]> {
   const all = await ensureStoreFile(options?.storePath);
-  const q = options?.query?.trim().toLowerCase() ?? "";
-  const cat = options?.category ?? "all";
+  return filterAndSortSkills(all, {
+    query: options?.query,
+    category: options?.category,
+    slugs: options?.slugs,
+  });
+}
 
-  return all
-    .filter((skill) => {
-      if (cat !== "all" && skill.category !== cat) return false;
-      if (!q) return true;
-      const haystack = [
-        skill.name,
-        skill.tagline,
-        skill.description,
-        skill.author,
-        ...skill.tags,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(q);
-    })
-    .sort((a, b) => {
-      if (a.featured !== b.featured) return a.featured ? -1 : 1;
-      return b.installs - a.installs;
-    });
+export async function listSkillsPage(
+  options?: CatalogQueryOptions & { storePath?: string },
+): Promise<CatalogPageResult> {
+  const all = await ensureStoreFile(options?.storePath);
+  return paginateSkills(all, options);
 }
 
 export async function getSkillBySlug(
@@ -71,8 +116,24 @@ export async function getSkillBySlug(
   storePath: string = DEFAULT_STORE_PATH,
 ): Promise<SkillRecord | null> {
   if (!SLUG_REGEX.test(slug)) return null;
-  const all = await ensureStoreFile(storePath);
-  return all.find((item) => item.slug === slug) ?? null;
+  const custom = await readCustomSkills(storePath);
+  const customFound = custom.find((s) => s.slug === slug);
+  const deltas = await readInstallDeltas(storePath);
+  const delta = deltas[slug] ?? 0;
+  if (customFound) {
+    return delta > 0
+      ? { ...customFound, installs: customFound.installs + delta }
+      : customFound;
+  }
+
+  const baseSource =
+    storePath === DEFAULT_STORE_PATH
+      ? getCatalogBase().map.get(slug)
+      : SEED_SKILLS.find((s) => s.slug === slug);
+  if (!baseSource) return null;
+  return delta > 0
+    ? { ...baseSource, installs: baseSource.installs + delta }
+    : baseSource;
 }
 
 export async function publishSkill(
@@ -94,16 +155,12 @@ export async function publishSkill(
     return { ok: false, error: parsedMd.error };
   }
 
-  const all = await ensureStoreFile(storePath);
   const slug = parsedMd.data.name;
-  const existingIdx = all.findIndex((item) => item.slug === slug);
+  const custom = await readCustomSkills(storePath);
+  const customIdx = custom.findIndex((item) => item.slug === slug);
+  const existing = await getSkillBySlug(slug, storePath);
 
-  if (
-    existingIdx >= 0 &&
-    all[existingIdx].ownerId &&
-    ownerId &&
-    all[existingIdx].ownerId !== ownerId
-  ) {
+  if (existing?.ownerId && ownerId && existing.ownerId !== ownerId) {
     return {
       ok: false,
       error: "Forbidden: another account owns this skill slug",
@@ -117,11 +174,11 @@ export async function publishSkill(
     tagline: validated.data.tagline,
     category: validated.data.category,
     author: validated.data.author,
-    ownerId: ownerId ?? (existingIdx >= 0 ? all[existingIdx].ownerId : undefined),
+    ownerId: ownerId ?? existing?.ownerId,
     sourceRepo: validated.data.sourceRepo || "community/published",
     verified: parsedMd.data.qualityScore >= 85,
-    featured: existingIdx >= 0 ? all[existingIdx].featured : false,
-    installs: existingIdx >= 0 ? all[existingIdx].installs : 1,
+    featured: existing ? existing.featured : false,
+    installs: existing ? existing.installs : 1,
     tags: Array.from(new Set(validated.data.tags.map((t) => t.toLowerCase()))),
     markdown: validated.data.markdown.trim() + "\n",
     qualityScore: parsedMd.data.qualityScore,
@@ -129,16 +186,12 @@ export async function publishSkill(
     updatedAt: new Date().toISOString(),
   };
 
-  const next =
-    existingIdx >= 0
-      ? all.map((item, idx) => (idx === existingIdx ? record : item))
-      : [record, ...all];
+  const nextCustom =
+    customIdx >= 0
+      ? custom.map((item, idx) => (idx === customIdx ? record : item))
+      : [record, ...custom];
 
-  await fs.mkdir(path.dirname(storePath), { recursive: true });
-  const tempPath = `${storePath}.tmp-${process.pid}-${Date.now()}`;
-  await fs.writeFile(tempPath, JSON.stringify(next, null, 2), "utf8");
-  await fs.rename(tempPath, storePath);
-
+  await writeAtomic(storePath, JSON.stringify(nextCustom, null, 2));
   return { ok: true, skill: record };
 }
 
@@ -150,8 +203,7 @@ export async function deleteSkillByOwner(
   if (!SLUG_REGEX.test(slug)) {
     return { ok: false, status: 404, error: "Skill not found" };
   }
-  const all = await ensureStoreFile(storePath);
-  const target = all.find((item) => item.slug === slug);
+  const target = await getSkillBySlug(slug, storePath);
   if (!target) {
     return { ok: false, status: 404, error: "Skill not found" };
   }
@@ -162,10 +214,9 @@ export async function deleteSkillByOwner(
       error: "Forbidden: only the skill owner can remove it",
     };
   }
-  const next = all.filter((item) => item.slug !== slug);
-  const tempPath = `${storePath}.tmp-${process.pid}-${Date.now()}`;
-  await fs.writeFile(tempPath, JSON.stringify(next, null, 2), "utf8");
-  await fs.rename(tempPath, storePath);
+  const custom = await readCustomSkills(storePath);
+  const nextCustom = custom.filter((item) => item.slug !== slug);
+  await writeAtomic(storePath, JSON.stringify(nextCustom, null, 2));
   return { ok: true };
 }
 
@@ -174,17 +225,15 @@ export async function incrementSkillInstalls(
   storePath: string = DEFAULT_STORE_PATH,
 ): Promise<SkillRecord | null> {
   if (!SLUG_REGEX.test(slug)) return null;
-  const all = await ensureStoreFile(storePath);
-  const idx = all.findIndex((item) => item.slug === slug);
-  if (idx < 0) return null;
+  const target = await getSkillBySlug(slug, storePath);
+  if (!target) return null;
 
-  const updated: SkillRecord = {
-    ...all[idx],
-    installs: all[idx].installs + 1,
+  const deltas = await readInstallDeltas(storePath);
+  deltas[slug] = (deltas[slug] ?? 0) + 1;
+  await writeAtomic(getInstallCountsPath(storePath), JSON.stringify(deltas));
+
+  return {
+    ...target,
+    installs: target.installs + 1,
   };
-  const next = all.map((item, i) => (i === idx ? updated : item));
-  const tempPath = `${storePath}.tmp-${process.pid}-${Date.now()}`;
-  await fs.writeFile(tempPath, JSON.stringify(next, null, 2), "utf8");
-  await fs.rename(tempPath, storePath);
-  return updated;
 }
