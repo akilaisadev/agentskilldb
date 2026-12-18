@@ -143,9 +143,15 @@ export function injectSeoIntoHtml(
     .replace(/<meta\s+name="description"[^>]*>/i, "")
     .replace(/<title>[\s\S]*?<\/title>/i, headTags);
 
+  const preBootShell =
+    `<div style="min-height:100vh;background:#ffffff;color:#111111">` +
+    `<div style="height:3px;width:100%;background:#d8ff00"></div>` +
+    `<div style="height:65px;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;max-width:80rem;margin:0 auto;padding:0 24px;font-family:'Barlow Condensed','Plus Jakarta Sans',system-ui,sans-serif;font-weight:800;letter-spacing:-0.02em;font-size:22px">AGENTSKILLDB</div>` +
+    `</div>`;
+
   result = result.replace(
     /<div id="root"><\/div>/i,
-    `<div id="root">${meta.ssrHtml}</div>`,
+    `<div id="root">${preBootShell}</div><noscript>${meta.ssrHtml}</noscript>`,
   );
   return result;
 }

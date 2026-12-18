@@ -38,6 +38,8 @@ describe("seo helpers", () => {
     expect(out).toContain("https://agentskilldb.com/skills/mkt-research");
     expect(out).toContain("application/ld+json");
     expect(out).toContain("market intelligence");
+    expect(out).toContain("<noscript><main>");
+    expect(out).not.toContain('<div id="root"><main>');
     expect(out).not.toContain('content="Old"');
   });
 
