@@ -1,5 +1,6 @@
 "use client";
 
+import { installSkillLocally } from "@/lib/local-install";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -18,7 +19,10 @@ import {
   type AgentTargetId,
   type InstallScope,
 } from "@/lib/agent-targets";
-import type { SkillRecord } from "@/lib/skill-schema";
+import {
+  getSeededInstallCount,
+  type SkillRecord,
+} from "@/lib/skill-schema";
 
 interface SkillDrawerProps {
   skill: SkillRecord | null;
@@ -86,38 +90,17 @@ export function SkillDrawer({
     if (!skill) return;
     setInstalling(true);
     setStatusMsg(null);
-    try {
-      const res = await fetch("/api/local-install", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          slug: skill.slug,
-          agent: selectedAgent,
-          scope,
-        }),
-      });
-      const data = (await res.json()) as {
-        installed?: boolean;
-        path?: string;
-        installs?: number;
-        error?: string;
-      };
-      if (!res.ok || !data.installed) {
-        setStatusMsg({
-          type: "err",
-          text: data.error ?? "Local install failed.",
-        });
-      } else {
-        setStatusMsg({ type: "ok", text: `Installed -> ${data.path}` });
-        if (typeof data.installs === "number") {
-          onLocalInstallSuccess(skill.slug, data.installs);
-        }
-      }
-    } catch {
-      setStatusMsg({ type: "err", text: "Failed to contact local installer." });
-    } finally {
-      setInstalling(false);
-    }
+    const result = await installSkillLocally({
+      slug: skill.slug,
+      agent: selectedAgent,
+      scope,
+      installPath: getInstallPath(selectedAgent, skill.slug, scope),
+      onPickFolder: (hint) =>
+        setStatusMsg({ type: "ok", text: `Choose your skills folder (${hint}) to save into.` }),
+    });
+    setStatusMsg({ type: result.type === "err" ? "err" : "ok", text: result.text });
+    if (typeof result.installs === "number") onLocalInstallSuccess(skill.slug, result.installs);
+    setInstalling(false);
   };
 
   return (
@@ -134,7 +117,7 @@ export function SkillDrawer({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#111111]/60 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#1D1D1F]/60 backdrop-blur-sm"
           />
 
           <motion.aside
@@ -142,17 +125,17 @@ export function SkillDrawer({
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ type: "spring", stiffness: 360, damping: 34 }}
-            className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-[#E4E4E7] bg-white text-[#111111] shadow-2xl"
+            className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-[#E5E5EA] bg-white text-[#1D1D1F] shadow-2xl"
           >
             {/* Header */}
-            <div className="flex items-start justify-between gap-4 border-b border-[#E4E4E7] px-6 py-5">
+            <div className="flex items-start justify-between gap-4 border-b border-[#E5E5EA] px-6 py-5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-[#F5F5F7] px-3 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-[#111111]">
+                  <span className="rounded-full bg-[#F5F5F7] px-3 py-1 font-mono text-[11px] font-medium text-[#1D1D1F]">
                     {skill.category}
                   </span>
                   {skill.verified && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#111111] px-3 py-1 font-mono text-[11px] font-semibold text-[#D8FF00]">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#1D1D1F] px-3 py-1 font-mono text-[11px] font-semibold text-[#2997FF]">
                       <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                       Audit {skill.qualityScore}/100
                     </span>
@@ -160,11 +143,11 @@ export function SkillDrawer({
                 </div>
                 <h2
                   id="drawer-skill-title"
-                  className="mt-2.5 truncate font-display text-3xl font-bold uppercase tracking-tight text-[#111111]"
+                  className="mt-2.5 truncate font-display text-3xl font-semibold tracking-tight text-[#1D1D1F]"
                 >
                   {skill.name}
                 </h2>
-                <p className="mt-1 max-w-[65ch] text-sm text-[#52525B]">
+                <p className="mt-1 max-w-[65ch] text-sm text-[#6E6E73]">
                   {skill.description}
                 </p>
               </div>
@@ -173,29 +156,30 @@ export function SkillDrawer({
                 type="button"
                 onClick={onClose}
                 aria-label="Close skill inspector"
-                className="rounded-full bg-[#111111] p-2.5 text-white transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
+                className="rounded-full bg-[#1D1D1F] p-2.5 text-white transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D1D1F] focus-visible:ring-offset-2"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
             {/* Body */}
-            <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-              <div className="rounded-2xl bg-[#111111] p-5 text-white">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#A1A1AA]">
+            <div data-lenis-prevent className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
+              <div className="rounded-2xl bg-[#1D1D1F] p-5 text-white">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#A1A1A6]">
                   <span>
                     Target path:{" "}
-                    <code className="font-mono text-[#D8FF00]">
+                    <code className="font-mono text-[#2997FF]">
                       {getInstallPath(selectedAgent, skill.slug, scope)}
                     </code>
                   </span>
                   <span className="font-mono">
-                    {skill.installs.toLocaleString()} installs
+                    {(skill.saves ?? skill.installs).toLocaleString()} saves ·{" "}
+                    {(skill.installCount ?? getSeededInstallCount(skill)).toLocaleString()} installs
                   </span>
                 </div>
 
                 <div className="mt-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#1C1D22] px-3 py-2">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#2C2C2E] px-3 py-2">
                     <code className="min-w-0 flex-1 truncate font-mono text-xs text-white">
                       {buildOneTapScriptCommand({
                         slug: skill.slug,
@@ -217,14 +201,14 @@ export function SkillDrawer({
                           "sh",
                         )
                       }
-                      className="shrink-0 rounded-full bg-[#D8FF00] px-3 py-1 text-xs font-bold text-[#111111] hover:bg-[#e5ff4d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      className="shrink-0 rounded-full bg-[#0071E3] px-3 py-1 text-xs font-semibold text-white hover:bg-[#0077ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                     >
                       {copiedType === "sh" ? "Copied" : "Copy 1-tap"}
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#1C1D22] px-3 py-2">
-                    <code className="min-w-0 flex-1 truncate font-mono text-xs text-[#A1A1AA]">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#2C2C2E] px-3 py-2">
+                    <code className="min-w-0 flex-1 truncate font-mono text-xs text-[#A1A1A6]">
                       {buildInstallCommand({
                         slug: skill.slug,
                         agent: selectedAgent,
@@ -245,10 +229,10 @@ export function SkillDrawer({
                           "raw",
                         )
                       }
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 px-3 py-1 text-xs text-white hover:border-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8FF00]"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 px-3 py-1 text-xs text-white hover:border-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2997FF]"
                     >
                       {copiedType === "raw" ? (
-                        <Check className="h-3 w-3 text-[#D8FF00]" aria-hidden="true" />
+                        <Check className="h-3 w-3 text-[#2997FF]" aria-hidden="true" />
                       ) : (
                         <Copy className="h-3 w-3" aria-hidden="true" />
                       )}
@@ -262,18 +246,18 @@ export function SkillDrawer({
                     type="button"
                     onClick={handleLocalInstall}
                     disabled={installing}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#D8FF00] px-4 py-2 text-xs font-bold text-[#111111] hover:bg-[#e5ff4d] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#0071E3] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0077ED] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                   >
                     <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>
-                      {installing ? "Writing file..." : "Install Locally Now"}
+                      {installing ? "Installing" : "Install locally"}
                     </span>
                   </button>
 
                   <a
                     href={`/api/skills/${skill.slug}/raw?track=1`}
                     download={`${skill.slug}-SKILL.md`}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#1C1D22] px-4 py-2 text-xs font-semibold text-white hover:border-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8FF00]"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#2C2C2E] px-4 py-2 text-xs font-semibold text-white hover:border-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2997FF]"
                   >
                     <Download className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Download SKILL.md</span>
@@ -283,7 +267,7 @@ export function SkillDrawer({
                     href={`/api/skills/${skill.slug}/raw`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#1C1D22] px-4 py-2 text-xs font-semibold text-[#A1A1AA] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8FF00]"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#2C2C2E] px-4 py-2 text-xs font-semibold text-[#A1A1A6] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2997FF]"
                   >
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Raw Endpoint</span>
@@ -294,8 +278,8 @@ export function SkillDrawer({
                   <p
                     className={`mt-3 break-all rounded-xl border px-3 py-2 font-mono text-xs ${
                       statusMsg.type === "ok"
-                        ? "border-[#D8FF00]/40 bg-[#D8FF00]/10 text-[#D8FF00]"
-                        : "border-[#FF5C33]/40 bg-[#FF5C33]/10 text-[#FF5C33]"
+                        ? "border-[#2997FF]/40 bg-[#0071E3]/10 text-[#2997FF]"
+                        : "border-[#D70015]/40 bg-[#D70015]/10 text-[#D70015]"
                     }`}
                   >
                     {statusMsg.text}
@@ -304,9 +288,9 @@ export function SkillDrawer({
               </div>
 
               {/* GitHub README Backlink Badge */}
-              <div className="rounded-2xl border border-[#E4E4E7] bg-[#F5F5F7] p-4">
+              <div className="rounded-2xl border border-[#E5E5EA] bg-[#F5F5F7] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#111111]">
+                  <span className="font-mono text-xs font-semibold text-[#1D1D1F]">
                     GitHub README Badge
                   </span>
                   <img
@@ -315,8 +299,8 @@ export function SkillDrawer({
                     className="h-7"
                   />
                 </div>
-                <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#E4E4E7] bg-white px-3 py-2">
-                  <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-[#52525B]">
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#E5E5EA] bg-white px-3 py-2">
+                  <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-[#6E6E73]">
                     {`[![AgentSkillDB](${origin}/badge/${skill.slug}.svg)](${origin}/skills/${skill.slug})`}
                   </code>
                   <button
@@ -327,7 +311,7 @@ export function SkillDrawer({
                         "badge",
                       )
                     }
-                    className="shrink-0 rounded-full bg-[#111111] px-3 py-1 text-xs font-bold text-white hover:bg-[#D8FF00] hover:text-[#111111] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+                    className="shrink-0 rounded-full bg-[#1D1D1F] px-3 py-1 text-xs font-semibold text-white hover:bg-[#0077ED] hover:text-[#1D1D1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D1D1F]"
                   >
                     {copiedType === "badge" ? "Copied" : "Copy Badge"}
                   </button>
@@ -336,15 +320,15 @@ export function SkillDrawer({
 
               {/* Raw SKILL.md viewer */}
               <div>
-                <div className="mb-2 flex items-center justify-between text-xs text-[#52525B]">
-                  <span className="font-mono font-medium uppercase tracking-wider">
+                <div className="mb-2 flex items-center justify-between text-xs text-[#6E6E73]">
+                  <span className="font-mono font-medium ">
                     SKILL.md Specification
                   </span>
                   <span className="font-mono">
                     {skill.sourceRepo ?? skill.author}
                   </span>
                 </div>
-                <pre className="max-h-[420px] overflow-auto rounded-2xl border border-[#E4E4E7] bg-[#F5F5F7] p-4 font-mono text-xs leading-relaxed text-[#111111]">
+                <pre data-lenis-prevent className="max-h-[420px] overflow-auto rounded-2xl border border-[#E5E5EA] bg-[#F5F5F7] p-4 font-mono text-xs leading-relaxed text-[#1D1D1F]">
                   {skill.markdown || fetchedMarkdown || "Loading SKILL.md specification..."}
                 </pre>
               </div>

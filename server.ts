@@ -40,6 +40,7 @@ import {
 import {
   deleteSkillByOwner,
   getSkillBySlug,
+  adjustSaveCount,
   incrementSkillInstalls,
   listSkills,
   listSkillsPage,
@@ -48,6 +49,7 @@ import {
 import { summarizeSkill } from "./src/lib/catalog-query";
 import {
   getUserById,
+  setBookmark,
   toggleBookmark,
   upsertGoogleUser,
   type UserAccount,
@@ -75,6 +77,7 @@ const StudioGoogleSchema = z.object({
 
 const BookmarkSchema = z.object({
   slug: z.string().regex(SLUG_REGEX),
+  saved: z.boolean().optional(),
 });
 
 const MIME_TYPES: Record<string, string> = {
@@ -402,6 +405,21 @@ const server = http.createServer(async (req, res) => {
     }
 
     // Account: Toggle skill bookmark (authenticated)
+    if (pathname === "/api/stats" && method === "GET") {
+      const slugs = (url.searchParams.get("slugs") ?? "")
+        .split(",")
+        .map((v) => v.trim())
+        .filter((v) => SLUG_REGEX.test(v))
+        .slice(0, 60);
+      const stats: Record<string, { saves: number; installs: number }> = {};
+      for (const slug of slugs) {
+        const found = await getSkillBySlug(slug);
+        if (found) stats[slug] = { saves: found.saves ?? found.installs, installs: found.installCount ?? 0 };
+      }
+      res.setHeader("Cache-Control", "no-store");
+      return sendJson(res, 200, { stats });
+    }
+
     if (pathname === "/api/account/bookmarks" && method === "POST") {
       const user = await resolveAuthenticatedUser(req);
       if (!user) {
@@ -423,7 +441,15 @@ const server = http.createServer(async (req, res) => {
       if (!skill) {
         return sendJson(res, 404, { error: "Skill not found" });
       }
-      const updatedUser = await toggleBookmark(user.id, skill.slug);
+      const updatedUser =
+        parsed.data.saved === undefined
+          ? await toggleBookmark(user.id, skill.slug)
+          : await setBookmark(user.id, skill.slug, parsed.data.saved);
+      const nowSaved = updatedUser?.bookmarks.includes(skill.slug) ?? false;
+      await adjustSaveCount(
+        skill.slug,
+        Number(nowSaved) - Number(user.bookmarks.includes(skill.slug)),
+      );
       return sendJson(res, 200, {
         bookmarks: updatedUser?.bookmarks ?? user.bookmarks,
         user: updatedUser,
@@ -625,7 +651,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === "/favicon.ico" && method === "GET") {
-      const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect width="28" height="28" rx="14" fill="#111111"/><path d="M6 19L12.5 8.5L16.5 14.5L22 7.5" fill="none" stroke="#D8FF00" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="19.5" r="2.2" fill="#FFFFFF"/></svg>`;
+      const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect width="28" height="28" rx="14" fill="#1D1D1F"/><path d="M6 19L12.5 8.5L16.5 14.5L22 7.5" fill="none" stroke="#2997FF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="19.5" r="2.2" fill="#FFFFFF"/></svg>`;
       res.writeHead(200, {
         "Content-Type": "image/svg+xml; charset=utf-8",
         "Cache-Control": "public, max-age=86400",

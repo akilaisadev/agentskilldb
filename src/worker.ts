@@ -28,6 +28,7 @@ import {
   PublishSkillInputSchema,
   SKILL_CATEGORIES,
   SLUG_REGEX,
+  withCounts,
   type SkillCategory,
   type SkillRecord,
 } from "./lib/skill-schema";
@@ -50,7 +51,10 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
 }
 
-const BookmarkSchema = z.object({ slug: z.string().regex(SLUG_REGEX) });
+const BookmarkSchema = z.object({
+  slug: z.string().regex(SLUG_REGEX),
+  saved: z.boolean().optional(),
+});
 const StudioGoogleSchema = z.object({
   name: z.string().trim().min(2).max(60),
   email: z.string().trim().email().max(120),
@@ -145,6 +149,24 @@ async function loadInstallCounts(env: Env): Promise<Record<string, number>> {
   return {};
 }
 
+async function loadSaveCounts(env: Env): Promise<Record<string, number>> {
+  const raw = await env.SKILLS_KV.get("save_counts_v1");
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function adjustWorkerSave(env: Env, slug: string, diff: number): Promise<void> {
+  if (diff === 0) return;
+  const counts = await loadSaveCounts(env);
+  counts[slug] = (counts[slug] ?? 0) + diff;
+  await env.SKILLS_KV.put("save_counts_v1", JSON.stringify(counts));
+}
+
 async function incrementWorkerInstall(
   env: Env,
   slug: string,
@@ -155,19 +177,18 @@ async function incrementWorkerInstall(
 }
 
 async function loadSkills(env: Env, origin: string): Promise<SkillRecord[]> {
-  const [base, published, counts] = await Promise.all([
+  const [base, published, counts, saves] = await Promise.all([
     loadStaticCatalogIndex(env, origin),
     loadPublishedSkills(env),
     loadInstallCounts(env),
+    loadSaveCounts(env),
   ]);
   const bySlug = new Map<string, SkillRecord>();
   for (const s of base) {
-    const delta = counts[s.slug] ?? 0;
-    bySlug.set(s.slug, delta > 0 ? { ...s, installs: s.installs + delta } : s);
+    bySlug.set(s.slug, withCounts(s, counts[s.slug] ?? 0, saves[s.slug] ?? 0));
   }
   for (const s of published) {
-    const delta = counts[s.slug] ?? 0;
-    bySlug.set(s.slug, delta > 0 ? { ...s, installs: s.installs + delta } : s);
+    bySlug.set(s.slug, withCounts(s, counts[s.slug] ?? 0, saves[s.slug] ?? 0));
   }
   return Array.from(bySlug.values());
 }
@@ -176,16 +197,25 @@ async function loadSkillBySlug(
   env: Env,
   slug: string,
   origin: string,
+  pre?: {
+    published: SkillRecord[];
+    counts: Record<string, number>;
+    saves: Record<string, number>;
+  },
 ): Promise<SkillRecord | null> {
   if (!SLUG_REGEX.test(slug)) return null;
-  const [published, counts] = await Promise.all([
-    loadPublishedSkills(env),
-    loadInstallCounts(env),
-  ]);
+  const [published, counts, saves] = pre
+    ? [pre.published, pre.counts, pre.saves]
+    : await Promise.all([
+        loadPublishedSkills(env),
+        loadInstallCounts(env),
+        loadSaveCounts(env),
+      ]);
   const delta = counts[slug] ?? 0;
+  const saveDelta = saves[slug] ?? 0;
   const custom = published.find((s) => s.slug === slug);
   if (custom) {
-    return delta > 0 ? { ...custom, installs: custom.installs + delta } : custom;
+    return withCounts(custom, delta, saveDelta);
   }
 
   try {
@@ -215,7 +245,7 @@ async function loadSkillBySlug(
       }
       const found = bucket?.find((s) => s.slug === slug);
       if (found) {
-        return delta > 0 ? { ...found, installs: found.installs + delta } : found;
+        return withCounts(found, delta, saveDelta);
       }
     }
   } catch {
@@ -224,7 +254,7 @@ async function loadSkillBySlug(
 
   const seed = SEED_SKILLS.find((s) => s.slug === slug);
   if (!seed) return null;
-  return delta > 0 ? { ...seed, installs: seed.installs + delta } : seed;
+  return withCounts(seed, delta, saveDelta);
 }
 
 async function loadUsers(env: Env): Promise<UserAccount[]> {
@@ -255,7 +285,22 @@ async function resolveWorkerUser(
   const payload = verifySignedSessionToken(token, secret);
   if (!payload) return null;
   const users = await loadUsers(env);
-  return users.find((u) => u.id === payload.userId) ?? null;
+  const found = users.find((u) => u.id === payload.userId) ?? null;
+  if (!found) return null;
+  return { ...found, bookmarks: await loadBookmarks(env, found) };
+}
+
+// Saved skills live in one small key per user, so a save never rewrites (or races on)
+// the shared users record.
+async function loadBookmarks(env: Env, user: UserAccount): Promise<string[]> {
+  const raw = await env.SKILLS_KV.get(`bm_v1:${user.id}`);
+  if (!raw) return user.bookmarks;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((b): b is string => typeof b === "string") : user.bookmarks;
+  } catch {
+    return user.bookmarks;
+  }
 }
 
 function makeHandle(email: string, name: string): string {
@@ -505,6 +550,29 @@ const workerHandler = {
       );
     }
 
+    if (pathname === "/api/stats" && method === "GET") {
+      const slugs = (url.searchParams.get("slugs") ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => SLUG_REGEX.test(s))
+        .slice(0, 60);
+      const [published, counts, saves] = await Promise.all([
+        loadPublishedSkills(env),
+        loadInstallCounts(env),
+        loadSaveCounts(env),
+      ]);
+      const stats: Record<string, { saves: number; installs: number }> = {};
+      await Promise.all(
+        slugs.map(async (slug) => {
+          const found = await loadSkillBySlug(env, slug, url.origin, { published, counts, saves });
+          if (found) stats[slug] = { saves: found.saves ?? found.installs, installs: found.installCount ?? 0 };
+        }),
+      );
+      return new Response(JSON.stringify({ stats }), {
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      });
+    }
+
     if (pathname === "/api/account/bookmarks" && method === "POST") {
       const user = await resolveWorkerUser(request, env);
       if (!user) return jsonRes({ error: "Sign in required" }, 401);
@@ -515,16 +583,14 @@ const workerHandler = {
       if (!target) {
         return jsonRes({ error: "Skill not found" }, 404);
       }
-      const users = await loadUsers(env);
-      const idx = users.findIndex((u) => u.id === user.id);
-      if (idx < 0) return jsonRes({ error: "User not found" }, 404);
-      const exists = users[idx].bookmarks.includes(parsed.data.slug);
-      users[idx].bookmarks = exists
-        ? users[idx].bookmarks.filter((b) => b !== parsed.data.slug)
-        : [parsed.data.slug, ...users[idx].bookmarks];
-      users[idx].updatedAt = new Date().toISOString();
-      await saveUsers(env, users);
-      return jsonRes({ bookmarks: users[idx].bookmarks, user: users[idx] });
+      const current = user.bookmarks; // already merged from the per-user key
+      const wantSaved = parsed.data.saved ?? !current.includes(parsed.data.slug);
+      const without = current.filter((b) => b !== parsed.data.slug);
+      const next = wantSaved ? [parsed.data.slug, ...without] : without;
+      await env.SKILLS_KV.put(`bm_v1:${user.id}`, JSON.stringify(next));
+      const wasSaved = current.includes(parsed.data.slug);
+      await adjustWorkerSave(env, parsed.data.slug, Number(wantSaved) - Number(wasSaved));
+      return jsonRes({ bookmarks: next, user: { ...user, bookmarks: next } });
     }
 
     if (pathname === "/api/local-install" && method === "POST") {
@@ -750,7 +816,7 @@ const workerHandler = {
     }
 
     if (pathname === "/favicon.ico") {
-      const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect width="28" height="28" rx="14" fill="#111111"/><path d="M6 19L12.5 8.5L16.5 14.5L22 7.5" fill="none" stroke="#D8FF00" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="19.5" r="2.2" fill="#FFFFFF"/></svg>`;
+      const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect width="28" height="28" rx="14" fill="#1D1D1F"/><path d="M6 19L12.5 8.5L16.5 14.5L22 7.5" fill="none" stroke="#2997FF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="19.5" r="2.2" fill="#FFFFFF"/></svg>`;
       return new Response(icon, {
         status: 200,
         headers: {

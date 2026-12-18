@@ -12,6 +12,7 @@ import {
   parseSkillMarkdown,
   PublishSkillInputSchema,
   SLUG_REGEX,
+  withCounts,
   type SkillCategory,
   type SkillRecord,
 } from "./skill-schema";
@@ -46,6 +47,30 @@ async function readInstallDeltas(storePath: string): Promise<Record<string, numb
   }
 }
 
+function getSaveCountsPath(storePath: string): string {
+  return path.join(path.dirname(storePath), "save-counts.json");
+}
+
+async function readSaveDeltas(storePath: string): Promise<Record<string, number>> {
+  try {
+    const parsed = JSON.parse(await fs.readFile(getSaveCountsPath(storePath), "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function adjustSaveCount(
+  slug: string,
+  diff: number,
+  storePath: string = DEFAULT_STORE_PATH,
+): Promise<void> {
+  if (!SLUG_REGEX.test(slug) || diff === 0) return;
+  const deltas = await readSaveDeltas(storePath);
+  deltas[slug] = (deltas[slug] ?? 0) + diff;
+  await writeAtomic(getSaveCountsPath(storePath), JSON.stringify(deltas));
+}
+
 async function writeAtomic(filePath: string, content: string): Promise<void> {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   const tempPath = `${filePath}.tmp-${process.pid}-${Date.now()}`;
@@ -74,15 +99,14 @@ export async function ensureStoreFile(
 
   const custom = await readCustomSkills(storePath);
   const deltas = await readInstallDeltas(storePath);
+  const saveDeltas = await readSaveDeltas(storePath);
 
   const bySlug = new Map<string, SkillRecord>();
   for (const s of baseSource) {
-    const delta = deltas[s.slug] ?? 0;
-    bySlug.set(s.slug, delta > 0 ? { ...s, installs: s.installs + delta } : s);
+    bySlug.set(s.slug, withCounts(s, deltas[s.slug] ?? 0, saveDeltas[s.slug] ?? 0));
   }
   for (const s of custom) {
-    const delta = deltas[s.slug] ?? 0;
-    bySlug.set(s.slug, delta > 0 ? { ...s, installs: s.installs + delta } : s);
+    bySlug.set(s.slug, withCounts(s, deltas[s.slug] ?? 0, saveDeltas[s.slug] ?? 0));
   }
 
   return Array.from(bySlug.values());
@@ -120,20 +144,15 @@ export async function getSkillBySlug(
   const customFound = custom.find((s) => s.slug === slug);
   const deltas = await readInstallDeltas(storePath);
   const delta = deltas[slug] ?? 0;
-  if (customFound) {
-    return delta > 0
-      ? { ...customFound, installs: customFound.installs + delta }
-      : customFound;
-  }
+  const saveDelta = (await readSaveDeltas(storePath))[slug] ?? 0;
+  if (customFound) return withCounts(customFound, delta, saveDelta);
 
   const baseSource =
     storePath === DEFAULT_STORE_PATH
       ? getCatalogBase().map.get(slug)
       : SEED_SKILLS.find((s) => s.slug === slug);
   if (!baseSource) return null;
-  return delta > 0
-    ? { ...baseSource, installs: baseSource.installs + delta }
-    : baseSource;
+  return withCounts(baseSource, delta, saveDelta);
 }
 
 export async function publishSkill(
@@ -235,5 +254,6 @@ export async function incrementSkillInstalls(
   return {
     ...target,
     installs: target.installs + 1,
+    installCount: (target.installCount ?? 0) + 1,
   };
 }

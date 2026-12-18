@@ -136,3 +136,27 @@ export async function toggleBookmark(
   await writeUsers(next, storePath);
   return updated;
 }
+
+/** Idempotent save/unsave: the final state is what the caller asked for, never a flip. */
+export async function setBookmark(
+  userId: string,
+  slug: string,
+  saved: boolean,
+  storePath: string = DEFAULT_USERS_PATH,
+): Promise<UserAccount | null> {
+  const users = await readUsers(storePath);
+  const idx = users.findIndex((u) => u.id === userId);
+  if (idx < 0) return null;
+  const user = users[idx];
+  const without = user.bookmarks.filter((item) => item !== slug);
+  const updated: UserAccount = {
+    ...user,
+    bookmarks: saved ? [slug, ...without] : without,
+    updatedAt: new Date().toISOString(),
+  };
+  await writeUsers(
+    users.map((u, i) => (i === idx ? updated : u)),
+    storePath,
+  );
+  return updated;
+}

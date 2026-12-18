@@ -144,9 +144,9 @@ export function injectSeoIntoHtml(
     .replace(/<title>[\s\S]*?<\/title>/i, headTags);
 
   const preBootShell =
-    `<div style="min-height:100vh;background:#ffffff;color:#111111">` +
-    `<div style="height:3px;width:100%;background:#d8ff00"></div>` +
-    `<div style="height:65px;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;max-width:80rem;margin:0 auto;padding:0 24px;font-family:'Barlow Condensed','Plus Jakarta Sans',system-ui,sans-serif;font-weight:800;letter-spacing:-0.02em;font-size:22px">AGENTSKILLDB</div>` +
+    `<div style="min-height:100vh;background:#ffffff;color:#1D1D1F">` +
+    `<div style="height:3px;width:100%;background:#0071e3"></div>` +
+    `<div style="height:65px;border-bottom:1px solid #e5e5ea;display:flex;align-items:center;max-width:80rem;margin:0 auto;padding:0 24px;font-family:'Inter',system-ui,sans-serif;font-weight:800;letter-spacing:-0.02em;font-size:22px">AGENTSKILLDB</div>` +
     `</div>`;
 
   result = result.replace(
@@ -226,9 +226,9 @@ export function buildBadgeSvg(slug: string, qualityScore: number): string {
   const totalWidth = leftWidth + rightWidth;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="28" viewBox="0 0 ${totalWidth} 28" role="img" aria-label="AgentSkillDB ${safeSlug} ${scoreText}">
-  <rect width="${totalWidth}" height="28" rx="14" fill="#111111" />
-  <rect x="${leftWidth}" y="2" width="${rightWidth - 2}" height="24" rx="12" fill="#D8FF00" />
+  <rect width="${totalWidth}" height="28" rx="14" fill="#1D1D1F" />
+  <rect x="${leftWidth}" y="2" width="${rightWidth - 2}" height="24" rx="12" fill="#0071E3" />
   <text x="16" y="18" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">AgentSkillDB</text>
-  <text x="${leftWidth + rightWidth / 2}" y="18" text-anchor="middle" fill="#111111" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">${rightText}</text>
+  <text x="${leftWidth + rightWidth / 2}" y="18" text-anchor="middle" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">${rightText}</text>
 </svg>`;
 }

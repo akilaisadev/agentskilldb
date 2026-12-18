@@ -112,7 +112,7 @@ export function PublishModal({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="publish-modal-title"
@@ -122,7 +122,7 @@ export function PublishModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#111111]/65 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#1D1D1F]/65 backdrop-blur-sm"
           />
 
           <motion.div
@@ -130,16 +130,16 @@ export function PublishModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ type: "spring", stiffness: 360, damping: 30 }}
-            className="relative z-10 flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-[#E4E4E7] bg-white text-[#111111] shadow-2xl"
+            className="relative z-10 flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-[#E5E5EA] bg-white text-[#1D1D1F] shadow-2xl"
           >
-            <div className="flex items-center justify-between border-b border-[#E4E4E7] px-6 py-4">
+            <div className="flex items-center justify-between border-b border-[#E5E5EA] px-6 py-4">
               <div className="flex items-center gap-2.5">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#111111] text-[#D8FF00]">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#1D1D1F] text-[#2997FF]">
                   <Upload className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <h2
                   id="publish-modal-title"
-                  className="font-display text-2xl font-bold uppercase tracking-tight text-[#111111]"
+                  className="font-display text-2xl font-semibold tracking-tight text-[#1D1D1F]"
                 >
                   Publish Agent Skill
                 </h2>
@@ -148,7 +148,7 @@ export function PublishModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close publish studio"
-                className="rounded-full bg-[#F5F5F7] p-2.5 text-[#111111] transition-colors hover:bg-[#E4E4E7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+                className="rounded-full bg-[#F5F5F7] p-2.5 text-[#1D1D1F] transition-colors hover:bg-[#E5E5EA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D1D1F]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -156,7 +156,8 @@ export function PublishModal({
 
             <form
               onSubmit={handlePublish}
-              className="grid flex-1 gap-5 overflow-y-auto p-6 lg:grid-cols-12"
+              data-lenis-prevent
+              className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto overscroll-contain p-4 sm:p-6 lg:grid-cols-12"
             >
               {/* Left Editor */}
               <div className="space-y-4 lg:col-span-7">
@@ -164,7 +165,7 @@ export function PublishModal({
                   <div>
                     <label
                       htmlFor="pub-category"
-                      className="mb-1.5 block text-xs font-semibold text-[#52525B]"
+                      className="mb-1.5 block text-xs font-semibold text-[#6E6E73]"
                     >
                       Category
                     </label>
@@ -174,7 +175,7 @@ export function PublishModal({
                       onChange={(e) =>
                         setCategory(e.target.value as SkillCategory)
                       }
-                      className="w-full rounded-xl border border-[#E4E4E7] bg-[#F5F5F7] px-3.5 py-2.5 text-sm font-medium text-[#111111] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+                      className="w-full rounded-xl border border-[#E5E5EA] bg-[#F5F5F7] px-3.5 py-2.5 text-sm font-medium text-[#1D1D1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D1D1F]"
                     >
                       {SKILL_CATEGORIES.map((cat) => (
                         <option key={cat} value={cat}>
@@ -187,7 +188,7 @@ export function PublishModal({
                   <div>
                     <label
                       htmlFor="pub-author"
-                      className="mb-1.5 block text-xs font-semibold text-[#52525B]"
+                      className="mb-1.5 block text-xs font-semibold text-[#6E6E73]"
                     >
                       Author / Handle
                     </label>
@@ -198,7 +199,7 @@ export function PublishModal({
                       value={author}
                       onChange={(e) => setAuthor(e.target.value)}
                       placeholder="your-handle"
-                      className="w-full rounded-xl border border-[#E4E4E7] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-[#111111] placeholder:text-[#71717A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+                      className="w-full rounded-xl border border-[#E5E5EA] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-[#1D1D1F] placeholder:text-[#6E6E73] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D1D1F]"
                     />
                   </div>
                 </div>
@@ -207,7 +208,7 @@ export function PublishModal({
                   <div>
                     <label
                       htmlFor="pub-tagline"
-                      className="mb-1.5 block text-xs font-semibold text-[#52525B]"
+                      className="mb-1.5 block text-xs font-semibold text-[#6E6E73]"
                     >
                       Short Tagline
                     </label>
@@ -217,14 +218,14 @@ export function PublishModal({
                       value={tagline}
                       onChange={(e) => setTagline(e.target.value)}
                       placeholder="One-line outcome summary"
-                      className="w-full rounded-xl border border-[#E4E4E7] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-[#111111] placeholder:text-[#71717A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+                      className="w-full rounded-xl border border-[#E5E5EA] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-[#1D1D1F] placeholder:text-[#6E6E73] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D1D1F]"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="pub-tags"
-                      className="mb-1.5 block text-xs font-semibold text-[#52525B]"
+                      className="mb-1.5 block text-xs font-semibold text-[#6E6E73]"
                     >
                       Tags (comma separated)
                     </label>
@@ -234,7 +235,7 @@ export function PublishModal({
                       value={tagsRaw}
                       onChange={(e) => setTagsRaw(e.target.value)}
                       placeholder="market-research, voc, hooks"
-                      className="w-full rounded-xl border border-[#E4E4E7] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-[#111111] placeholder:text-[#71717A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+                      className="w-full rounded-xl border border-[#E5E5EA] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-[#1D1D1F] placeholder:text-[#6E6E73] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D1D1F]"
                     />
                   </div>
                 </div>
@@ -243,14 +244,14 @@ export function PublishModal({
                   <div className="mb-1.5 flex items-center justify-between">
                     <label
                       htmlFor="pub-markdown"
-                      className="text-xs font-semibold text-[#52525B]"
+                      className="text-xs font-semibold text-[#6E6E73]"
                     >
                       SKILL.md Source
                     </label>
                     <button
                       type="button"
                       onClick={() => setMarkdown(STARTER_SKILL_MD)}
-                      className="font-mono text-xs font-semibold text-[#111111] underline decoration-[#D8FF00] decoration-2 underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+                      className="font-mono text-xs font-semibold text-[#1D1D1F] underline decoration-[#2997FF] decoration-2 underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D1D1F]"
                     >
                       Reset Starter Template
                     </button>
@@ -261,17 +262,17 @@ export function PublishModal({
                     required
                     value={markdown}
                     onChange={(e) => setMarkdown(e.target.value)}
-                    className="w-full rounded-2xl border border-[#E4E4E7] bg-[#F5F5F7] p-3.5 font-mono text-xs leading-relaxed text-[#111111] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+                    className="w-full rounded-2xl border border-[#E5E5EA] bg-[#F5F5F7] p-3.5 font-mono text-xs leading-relaxed text-[#1D1D1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D1D1F]"
                   />
                 </div>
               </div>
 
               {/* Right Live Audit Preview */}
-              <div className="flex flex-col justify-between space-y-4 rounded-2xl bg-[#111111] p-5 text-white lg:col-span-5">
+              <div className="flex flex-col justify-between space-y-4 rounded-2xl bg-[#1D1D1F] p-5 text-white lg:col-span-5">
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 border-b border-white/10 pb-3">
                     <FileCode2
-                      className="h-4 w-4 text-[#D8FF00]"
+                      className="h-4 w-4 text-[#2997FF]"
                       aria-hidden="true"
                     />
                     <span className="font-mono text-xs text-white">
@@ -280,12 +281,12 @@ export function PublishModal({
                   </div>
 
                   {currentUser && (
-                    <div className="rounded-xl border border-white/10 bg-[#1C1D22] px-3 py-2 text-xs">
-                      <span className="text-[#A1A1AA]">Publishing as </span>
+                    <div className="rounded-xl border border-white/10 bg-[#2C2C2E] px-3 py-2 text-xs">
+                      <span className="text-[#A1A1A6]">Publishing as </span>
                       <span className="font-semibold text-white">
                         {currentUser.name}
                       </span>{" "}
-                      <span className="font-mono text-[11px] text-[#D8FF00]">
+                      <span className="font-mono text-[11px] text-[#2997FF]">
                         ({currentUser.email})
                       </span>
                     </div>
@@ -293,33 +294,33 @@ export function PublishModal({
 
                   {preview.ok ? (
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between rounded-xl border border-[#D8FF00]/40 bg-[#D8FF00]/10 px-3 py-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D8FF00]">
+                      <div className="flex items-center justify-between rounded-xl border border-[#2997FF]/40 bg-[#0071E3]/10 px-3 py-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2997FF]">
                           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                           Schema &amp; Security Passed
                         </span>
-                        <span className="font-mono text-xs font-bold text-[#D8FF00]">
+                        <span className="font-mono text-xs font-semibold text-[#2997FF]">
                           {preview.data.qualityScore}/100
                         </span>
                       </div>
 
                       <div className="space-y-1 text-xs">
-                        <p className="text-[#A1A1AA]">Resolved Slug</p>
+                        <p className="text-[#A1A1A6]">Resolved Slug</p>
                         <p className="font-mono text-sm font-semibold text-white">
                           {preview.data.name}
                         </p>
                       </div>
 
                       <div className="space-y-1 text-xs">
-                        <p className="text-[#A1A1AA]">One-Tap Endpoint</p>
-                        <p className="break-all font-mono text-[11px] text-[#D8FF00]">
+                        <p className="text-[#A1A1A6]">One-Tap Endpoint</p>
+                        <p className="break-all font-mono text-[11px] text-[#2997FF]">
                           /api/install/{preview.data.name}
                         </p>
                       </div>
 
                       {preview.data.auditNotes.length > 0 && (
-                        <div className="rounded-xl border border-white/10 bg-[#1C1D22] p-3">
-                          <p className="mb-1 text-[11px] font-medium text-[#A1A1AA]">
+                        <div className="rounded-xl border border-white/10 bg-[#2C2C2E] p-3">
+                          <p className="mb-1 text-[11px] font-medium text-[#A1A1A6]">
                             Optional Craft Notes
                           </p>
                           <ul className="space-y-1 text-xs text-white">
@@ -331,7 +332,7 @@ export function PublishModal({
                       )}
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-[#FF5C33]/40 bg-[#FF5C33]/10 p-3 text-xs text-[#FF5C33]">
+                    <div className="rounded-xl border border-[#D70015]/40 bg-[#D70015]/10 p-3 text-xs text-[#D70015]">
                       <div className="flex items-center gap-1.5 font-semibold">
                         <AlertTriangle className="h-4 w-4" aria-hidden="true" />
                         <span>Validation Error</span>
@@ -343,7 +344,7 @@ export function PublishModal({
 
                 <div className="space-y-3 border-t border-white/10 pt-4">
                   {errorMsg && (
-                    <p className="rounded-xl border border-[#FF5C33]/40 bg-[#FF5C33]/10 px-3 py-2 text-xs text-[#FF5C33]">
+                    <p className="rounded-xl border border-[#D70015]/40 bg-[#D70015]/10 px-3 py-2 text-xs text-[#D70015]">
                       {errorMsg}
                     </p>
                   )}
@@ -351,7 +352,7 @@ export function PublishModal({
                   <button
                     type="submit"
                     disabled={submitting || !preview.ok}
-                    className="w-full rounded-full bg-[#D8FF00] px-5 py-3 text-sm font-bold text-[#111111] transition-colors hover:bg-[#e5ff4d] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    className="w-full rounded-full bg-[#0071E3] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#0077ED] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                   >
                     {submitting ? "Publishing Skill..." : "Publish Skill"}
                   </button>

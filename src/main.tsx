@@ -5,7 +5,7 @@ import {
   type CatalogStatsMeta,
 } from "@/components/MarketplaceApp";
 import { SEED_SKILLS } from "@/lib/seed-skills";
-import type { SkillRecord } from "@/lib/skill-schema";
+import { withCounts, type SkillRecord } from "@/lib/skill-schema";
 import "./index.css";
 
 interface ApiSkillsBootResponse {
@@ -16,8 +16,10 @@ interface ApiSkillsBootResponse {
   totalPages?: number;
 }
 
+const INITIAL_BOOT_SKILLS = SEED_SKILLS.map((s) => withCounts(s, 0, 0));
+
 function AppBootstrap() {
-  const [skills, setSkills] = useState<SkillRecord[]>(SEED_SKILLS);
+  const [skills, setSkills] = useState<SkillRecord[]>(INITIAL_BOOT_SKILLS);
   const [statsMeta, setStatsMeta] = useState<CatalogStatsMeta | undefined>(
     undefined,
   );

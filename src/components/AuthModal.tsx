@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, CheckCircle2, ShieldCheck, X } from "lucide-react";
+import { AlertCircle, Loader2, ShieldCheck, X } from "lucide-react";
 
 export interface ClientUser {
   id: string;
@@ -46,6 +46,12 @@ export function GoogleMark({ className = "h-4 w-4" }: { className?: string }) {
   );
 }
 
+const FIELD =
+  "w-full rounded-xl border border-[#D4D4D8] bg-white px-3.5 py-3 text-sm text-[#1D1D1F] placeholder:text-[#6E6E73] transition-colors hover:border-[#A1A1A6] focus-visible:border-[#1D1D1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D1D1F]/20 aria-[invalid=true]:border-[#B91C1C]";
+
+const PRIMARY_CTA =
+  "flex min-h-12 w-full items-center justify-center gap-3 rounded-full bg-[#1D1D1F] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#27272A] active:bg-black disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D1D1F] focus-visible:ring-offset-2";
+
 export function AuthModal({
   open,
   googleOAuthConfigured,
@@ -54,19 +60,57 @@ export function AuthModal({
   onClose,
   onSignedIn,
 }: AuthModalProps) {
-  const [name, setName] = useState("Akila Dev");
-  const [email, setEmail] = useState("akila@gmail.com");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const errorId = useId();
 
   useEffect(() => {
     if (!open) return;
     setErrorMsg(null);
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const focusables = () =>
+      Array.from(
+        panelRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled])',
+        ) ?? [],
+      );
+    // Focus the first form field (or the CTA) rather than the close button.
+    const t = window.setTimeout(() => {
+      const list = focusables();
+      (list.find((el) => el.tagName === "INPUT") ?? list[1] ?? list[0])?.focus();
+    }, 30);
+
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const list = focusables();
+      if (list.length === 0) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      previouslyFocused?.focus?.();
+    };
   }, [open, onClose]);
 
   const handleStudioSignIn = async (event: React.FormEvent) => {
@@ -77,7 +121,7 @@ export function AuthModal({
       const res = await fetch("/api/auth/studio-google", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email }),
+        body: JSON.stringify({ name: name.trim(), email: email.trim() }),
       });
       const data = (await res.json()) as {
         authenticated?: boolean;
@@ -85,13 +129,15 @@ export function AuthModal({
         error?: string;
       };
       if (!res.ok || !data.authenticated || !data.user) {
-        setErrorMsg(data.error ?? "Google Studio sign-in failed.");
+        setErrorMsg(
+          data.error ?? "Google sign-in didn't go through. Check your details and try again.",
+        );
       } else {
         onSignedIn(data.user);
         onClose();
       }
     } catch {
-      setErrorMsg("Network error signing into Google account.");
+      setErrorMsg("Can't reach the server. Check your connection and try again.");
     } finally {
       setSubmitting(false);
     }
@@ -101,7 +147,7 @@ export function AuthModal({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto p-0 sm:items-center sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-labelledby="auth-modal-title"
@@ -111,152 +157,128 @@ export function AuthModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#111111]/65 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#1D1D1F]/70 backdrop-blur-sm"
           />
 
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 12 }}
-            transition={{ type: "spring", stiffness: 360, damping: 30 }}
-            className="relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-[#E4E4E7] bg-white p-6 text-[#111111] shadow-2xl"
+            ref={panelRef}
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            transition={{ type: "spring", stiffness: 380, damping: 32 }}
+            className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[28px] bg-white text-[#1D1D1F] shadow-[0_24px_80px_rgba(0,0,0,0.25)] sm:rounded-[28px]"
           >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div className="inline-flex items-center gap-2 rounded-full bg-[#F5F5F7] px-3 py-1 font-mono text-[11px] font-semibold text-[#111111]">
-                  <GoogleMark className="h-3.5 w-3.5" />
-                  <span>AgentSkillDB Account</span>
-                </div>
-                <h2
-                  id="auth-modal-title"
-                  className="mt-3 font-display text-3xl font-extrabold uppercase tracking-tight text-[#111111]"
-                >
-                  Sign in with Google
-                </h2>
-                <p className="mt-1 text-sm text-[#52525B]">
-                  Bookmark favorite skills, bind your author identity when
-                  publishing, and manage your drops.
-                </p>
-              </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close sign in dialog"
+              className="absolute right-3 top-3 z-20 grid h-11 w-11 place-items-center rounded-full bg-[#F5F5F7] text-[#1D1D1F] transition-colors hover:bg-[#E5E5EA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D1D1F]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
 
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close sign in dialog"
-                className="rounded-full bg-[#F5F5F7] p-2 text-[#111111] transition-colors hover:bg-[#E4E4E7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+            <div className="p-7 pt-9 sm:p-9">
+              <h2
+                id="auth-modal-title"
+                className="pr-10 font-display text-3xl leading-tight"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
+                Sign in with Google
+              </h2>
+              <p className="mt-2 text-base leading-relaxed text-[#6E6E73]">
+                Save skills, publish under your own name, and manage what you&apos;ve published.
+              </p>
 
-            {reasonMessage && (
-              <div className="mt-4 flex items-center gap-2 rounded-2xl border border-[#E4E4E7] bg-[#F5F5F7] px-3.5 py-2.5 text-xs font-medium text-[#111111]">
-                <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{reasonMessage}</span>
-              </div>
-            )}
+              {reasonMessage && (
+                <div
+                  role="status"
+                  className="mt-4 flex items-start gap-2 rounded-xl bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-[#1D1D1F]"
+                >
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{reasonMessage}</span>
+                </div>
+              )}
 
-            <div className="mt-5 space-y-4">
-              {googleOAuthConfigured ? (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Live Google OAuth 2.0 PKCE active</span>
-                  </div>
-                  <a
-                    href="/api/auth/google/start"
-                    className="flex w-full items-center justify-center gap-2.5 rounded-full bg-[#111111] px-5 py-3 text-sm font-bold text-white transition-transform hover:scale-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
-                  >
-                    <GoogleMark className="h-4 w-4" />
+              <div className="mt-6">
+                {googleOAuthConfigured ? (
+                  <a href="/api/auth/google/start" className={PRIMARY_CTA}>
+                    <GoogleMark className="h-5 w-5" />
                     <span>Continue with Google</span>
                   </a>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="rounded-2xl bg-[#111111] p-4 text-xs text-white">
-                    <p className="font-mono font-semibold text-[#D8FF00]">
-                      Google OAuth Studio Mode
+                ) : studioFallbackEnabled ? (
+                  <form onSubmit={handleStudioSignIn} className="space-y-4" noValidate={false}>
+                    <p className="rounded-xl border border-dashed border-[#A1A1A6] px-3.5 py-2.5 text-xs leading-relaxed text-[#6E6E73]">
+                      <span className="font-semibold text-[#1D1D1F]">Local test sign-in.</span>{" "}
+                      Real Google OAuth is off because <code className="font-mono text-[#1D1D1F]">GOOGLE_CLIENT_ID</code>{" "}
+                      and <code className="font-mono text-[#1D1D1F]">GOOGLE_CLIENT_SECRET</code> aren&apos;t set.
                     </p>
-                    <p className="mt-1 text-[#A1A1AA]">
-                      Set{" "}
-                      <code className="font-mono text-white">
-                        GOOGLE_CLIENT_ID
-                      </code>{" "}
-                      and{" "}
-                      <code className="font-mono text-white">
-                        GOOGLE_CLIENT_SECRET
-                      </code>{" "}
-                      for live OAuth redirect, or use a verified localhost
-                      Google Studio session below.
-                    </p>
-                  </div>
 
-                  {studioFallbackEnabled ? (
-                    <form onSubmit={handleStudioSignIn} className="space-y-3">
-                      <div>
-                        <label
-                          htmlFor="auth-google-name"
-                          className="mb-1 block text-xs font-semibold text-[#52525B]"
-                        >
-                          Google Display Name
-                        </label>
-                        <input
-                          id="auth-google-name"
-                          type="text"
-                          required
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          placeholder="Akila Dev"
-                          className="w-full rounded-xl border border-[#E4E4E7] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-[#111111] focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
-                        />
-                      </div>
+                    <div>
+                      <label htmlFor="auth-google-name" className="mb-1.5 block text-sm font-semibold text-[#1D1D1F]">
+                        Google Display Name
+                      </label>
+                      <input
+                        id="auth-google-name"
+                        type="text"
+                        required
+                        autoComplete="name"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Your name"
+                        aria-invalid={!!errorMsg}
+                        aria-describedby={errorMsg ? errorId : undefined}
+                        className={FIELD}
+                      />
+                    </div>
 
-                      <div>
-                        <label
-                          htmlFor="auth-google-email"
-                          className="mb-1 block text-xs font-semibold text-[#52525B]"
-                        >
-                          Google Email
-                        </label>
-                        <input
-                          id="auth-google-email"
-                          type="email"
-                          required
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="name@gmail.com"
-                          className="w-full rounded-xl border border-[#E4E4E7] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-[#111111] focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
-                        />
-                      </div>
+                    <div>
+                      <label htmlFor="auth-google-email" className="mb-1.5 block text-sm font-semibold text-[#1D1D1F]">
+                        Google Email
+                      </label>
+                      <input
+                        id="auth-google-email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        inputMode="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="name@gmail.com"
+                        aria-invalid={!!errorMsg}
+                        aria-describedby={errorMsg ? errorId : undefined}
+                        className={FIELD}
+                      />
+                    </div>
 
+                    <div id={errorId} role="alert" aria-live="assertive">
                       {errorMsg && (
-                        <div className="flex items-center gap-2 rounded-xl border border-[#FF5C33]/40 bg-[#FF5C33]/10 px-3 py-2 text-xs text-[#B91C1C]">
-                          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <div className="flex items-start gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-sm text-[#991B1B]">
+                          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                           <span>{errorMsg}</span>
                         </div>
                       )}
+                    </div>
 
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        className="flex w-full items-center justify-center gap-2.5 rounded-full bg-[#111111] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#27272A] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
-                      >
-                        <GoogleMark className="h-4 w-4" />
-                        <span>
-                          {submitting
-                            ? "Signing in..."
-                            : "Continue with Google"}
-                        </span>
-                      </button>
-                    </form>
-                  ) : (
-                    <p className="text-xs text-[#52525B]">
-                      Google OAuth credentials are required on non-localhost
-                      deployments.
-                    </p>
-                  )}
-                </div>
-              )}
+                    <button type="submit" disabled={submitting} aria-busy={submitting} className={PRIMARY_CTA}>
+                      {submitting ? (
+                        <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                      ) : (
+                        <GoogleMark className="h-5 w-5" />
+                      )}
+                      <span>{submitting ? "Signing you in" : "Continue with Google"}</span>
+                    </button>
+                  </form>
+                ) : (
+                  <div role="alert" className="flex items-start gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-3 text-sm text-[#991B1B]">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      Sign-in is unavailable: this deployment has no Google OAuth credentials configured.
+                    </span>
+                  </div>
+                )}
+              </div>
+              <p className="mt-5 text-center text-xs text-[#6E6E73]">
+                We only read your name, email and avatar. No password is stored.
+              </p>
             </div>
           </motion.div>
         </div>

@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   getUserById,
+  setBookmark,
   toggleBookmark,
   upsertGoogleUser,
 } from "@/lib/user-store";
@@ -60,5 +61,23 @@ describe("user-store", () => {
 
     const removed = await toggleBookmark(user.id, "mkt-research", storePath);
     expect(removed?.bookmarks).toEqual([]);
+  });
+
+  it("sets bookmarks explicitly so repeated or reordered requests never flip state", async () => {
+    const storePath = await makeTempUsersFile();
+    const user = await upsertGoogleUser(
+      { email: "dev@gmail.com", name: "Dev", provider: "google", googleSub: "sub-2" },
+      storePath,
+    );
+
+    await setBookmark(user.id, "a-skill", true, storePath);
+    await setBookmark(user.id, "b-skill", true, storePath);
+    const again = await setBookmark(user.id, "b-skill", true, storePath);
+    expect(again?.bookmarks).toEqual(["b-skill", "a-skill"]);
+
+    const removed = await setBookmark(user.id, "a-skill", false, storePath);
+    expect(removed?.bookmarks).toEqual(["b-skill"]);
+    const removedAgain = await setBookmark(user.id, "a-skill", false, storePath);
+    expect(removedAgain?.bookmarks).toEqual(["b-skill"]);
   });
 });

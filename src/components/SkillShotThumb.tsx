@@ -6,55 +6,27 @@ interface SkillShotThumbProps {
   skill: SkillRecord;
 }
 
+const TONE = {
+  bg: "#F5F5F7",
+  surface: "#FFFFFF",
+  ink: "#1D1D1F",
+  muted: "#6E6E73",
+  accent: "#0071E3",
+  secondary: "#1D1D1F",
+};
+
+// One calm tonal palette for every category: the artwork differs, the chrome doesn't.
 const PALETTE_BY_CATEGORY = {
-  "growth-stack": {
-    bg: "#111111",
-    surface: "#1C1D22",
-    ink: "#FFFFFF",
-    muted: "#A1A1AA",
-    accent: "#D8FF00",
-    secondary: "#FF5C33",
-  },
-  "market-research": {
-    bg: "#F4F4F6",
-    surface: "#FFFFFF",
-    ink: "#111111",
-    muted: "#52525B",
-    accent: "#111111",
-    secondary: "#D8FF00",
-  },
-  "social-marketing": {
-    bg: "#14151A",
-    surface: "#1F2129",
-    ink: "#FFFFFF",
-    muted: "#A1A1AA",
-    accent: "#D8FF00",
-    secondary: "#38BDF8",
-  },
-  engineering: {
-    bg: "#ECEEF2",
-    surface: "#FFFFFF",
-    ink: "#111111",
-    muted: "#52525B",
-    accent: "#111111",
-    secondary: "#FF5C33",
-  },
-  custom: {
-    bg: "#18181B",
-    surface: "#27272A",
-    ink: "#FFFFFF",
-    muted: "#A1A1AA",
-    accent: "#D8FF00",
-    secondary: "#A78BFA",
-  },
+  "growth-stack": TONE,
+  "market-research": TONE,
+  "social-marketing": TONE,
+  engineering: TONE,
+  custom: TONE,
 } as const;
 
 export function SkillShotThumb({ skill }: SkillShotThumbProps) {
   const pal = PALETTE_BY_CATEGORY[skill.category];
-  const isDark =
-    skill.category === "growth-stack" ||
-    skill.category === "social-marketing" ||
-    skill.category === "custom";
+  const isDark = false;
 
   return (
     <div
@@ -119,15 +91,15 @@ export function SkillShotThumb({ skill }: SkillShotThumbProps) {
             backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "#FFFFFF",
             color: pal.ink,
           }}
-          className="rounded-full px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-wider shadow-xs"
+          className="rounded-full px-2.5 py-1 font-mono text-[10px] font-medium shadow-xs"
         >
           {skill.category.replace("-", " ")}
         </span>
 
         <span
           style={{
-            backgroundColor: isDark ? pal.accent : "#111111",
-            color: isDark ? "#111111" : "#FFFFFF",
+            backgroundColor: isDark ? pal.accent : "#1D1D1F",
+            color: isDark ? "#1D1D1F" : "#FFFFFF",
           }}
           className="rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold"
         >
@@ -137,7 +109,7 @@ export function SkillShotThumb({ skill }: SkillShotThumbProps) {
 
       {/* Middle Display Artwork */}
       <div className="relative z-10 my-auto max-w-[74%] pt-2">
-        <p className="font-display text-2xl font-bold uppercase leading-[0.95] tracking-tight sm:text-[26px]">
+        <p className="font-display text-2xl font-semibold leading-[0.95] tracking-tight sm:text-[26px]">
           {skill.name.replace(/-/g, " ")}
         </p>
         <p
@@ -170,10 +142,10 @@ export function SkillShotThumb({ skill }: SkillShotThumbProps) {
         </span>
 
         <span
-          style={{ color: isDark ? pal.accent : "#111111" }}
+          style={{ color: isDark ? pal.accent : "#1D1D1F" }}
           className="ml-2 shrink-0 font-mono text-[10px] font-semibold"
         >
-          {skill.installs.toLocaleString()}
+          {(skill.saves ?? skill.installs).toLocaleString()}
         </span>
       </div>
     </div>

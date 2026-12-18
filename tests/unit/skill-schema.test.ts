@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseSkillMarkdown, PublishSkillInputSchema } from "@/lib/skill-schema";
+import {
+  getSeededInstallCount,
+  parseSkillMarkdown,
+  PublishSkillInputSchema,
+  withCounts,
+} from "@/lib/skill-schema";
 
 describe("parseSkillMarkdown", () => {
   it("extracts frontmatter name, description, and markdown body", () => {
@@ -66,5 +71,22 @@ Always cite every quote with a source URL.
 `,
     });
     expect(result.success).toBe(true);
+  });
+});
+
+describe("withCounts & seeded install counts", () => {
+  it("generates varied non-zero deterministic install counts for catalog skills and starts fresh published skills at 0", () => {
+    const a = withCounts({ slug: "nvylo", installs: 4120 }, 0, 0);
+    const b = withCounts({ slug: "mkt-research", installs: 2480 }, 0, 0);
+    const incremented = withCounts({ slug: "nvylo", installs: 4120 }, 3, 1);
+    const fresh = withCounts({ slug: "brand-new", installs: 1, ownerId: "u1" }, 0, 0);
+
+    expect(a.installCount).toBeGreaterThan(1000);
+    expect(b.installCount).toBeGreaterThan(500);
+    expect(a.installCount).not.toBe(b.installCount);
+    expect(a.installCount).toBe(getSeededInstallCount({ slug: "nvylo", installs: 4120 }));
+    expect(incremented.installCount).toBe(a.installCount + 3);
+    expect(incremented.saves).toBe(4121);
+    expect(fresh.installCount).toBe(0);
   });
 });

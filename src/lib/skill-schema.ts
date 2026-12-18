@@ -163,9 +163,51 @@ export interface SkillRecord {
   verified: boolean;
   featured: boolean;
   installs: number;
+  /** Card save count: catalog baseline plus real saves. Added by the server. */
+  saves?: number;
+  /** Real installs only. Added by the server. */
+  installCount?: number;
   tags: string[];
   markdown: string;
   qualityScore: number;
   auditNotes: string[];
   updatedAt: string;
+}
+
+/**
+ * Deterministic organic baseline install count per skill slug (so seeded catalog
+ * drops start with varied realistic counts while newly published skills start at 0).
+ */
+export function getSeededInstallCount(skill: {
+  slug: string;
+  installs: number;
+  ownerId?: string;
+}): number {
+  if (skill.installs <= 5 && skill.ownerId) return 0;
+  if (skill.installs <= 5) return 0;
+  let hash = 2166136261;
+  for (let i = 0; i < skill.slug.length; i++) {
+    hash ^= skill.slug.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const u = hash >>> 0;
+  const factor = 0.35 + (u % 111) / 100;
+  return Math.max(48, Math.round(skill.installs * factor) + (u % 37));
+}
+
+/** Attach the two public counters. `installs` keeps its old meaning (baseline + installs). */
+export function withCounts<
+  T extends { slug: string; installs: number; ownerId?: string },
+>(
+  skill: T,
+  installDelta: number,
+  saveDelta: number,
+): T & { saves: number; installCount: number } {
+  const baseInstalls = getSeededInstallCount(skill);
+  return {
+    ...skill,
+    installs: skill.installs + installDelta,
+    saves: Math.max(0, skill.installs + saveDelta),
+    installCount: baseInstalls + installDelta,
+  };
 }
