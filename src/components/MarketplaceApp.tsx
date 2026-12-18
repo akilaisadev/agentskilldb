@@ -625,7 +625,7 @@ export function MarketplaceApp({
 
         {/* Header */}
         <header
-          className={`sticky top-0 z-40 border-b border-[#E5E5EA] bg-white/95 backdrop-blur transition-transform duration-300 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${
+          className={`sticky top-0 z-40 border-b border-[#E5E5EA] bg-white transition-transform duration-300 ease-out motion-reduce:transition-none focus-within:translate-y-0 ${
             navHidden && !accountMenuOpen ? "-translate-y-full" : "translate-y-0"
           }`}
         >
